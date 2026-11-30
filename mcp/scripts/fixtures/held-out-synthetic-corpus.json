@@ -1,0 +1,182 @@
+[
+  {
+    "id": "email-cache-window",
+    "writingType": "email",
+    "brief": "Email application maintainers about a search-cache restart on Tuesday at 14:00 UTC. Search still works, but the first query may take up to 4 seconds for 10 minutes. Ask maintainers to report slow queries that persist after 14:10 UTC in the incident channel.",
+    "referenceSample": "We’ll restart the search cache on Tuesday at 14:00 UTC. Search will stay available, but a first query may take up to 4 seconds while the cache warms. If queries are still slow after 14:10 UTC, post in the incident channel."
+  },
+  {
+    "id": "email-archive-review",
+    "writingType": "email",
+    "brief": "Ask the release team to review the archive export by Thursday at noon. It contains 42 files. Reviewers should open manifest.csv and compare the listed sizes with the files in the archive. One reply from each reviewer is enough.",
+    "referenceSample": "Can you check the 42-file export by noon Thursday? Open manifest.csv and compare the listed sizes with the files in the archive. Reply once with any mismatches, or say the sizes match."
+  },
+  {
+    "id": "email-docs-freeze",
+    "writingType": "email",
+    "brief": "Tell docs contributors that release notes freeze Friday at 16:00 UTC. Corrections to factual errors can still go in after the freeze. Ask contributors to submit feature additions before the deadline in the release notes pull request.",
+    "referenceSample": "Add any missing features to the release notes pull request before Friday at 16:00 UTC. We’ll freeze the notes then so reviewers can finish. If you spot a factual error after the freeze, send the correction anyway."
+  },
+  {
+    "id": "email-import-delay",
+    "writingType": "email",
+    "brief": "Tell a support team that a 9,000-row test import will finish Monday instead of Friday. The team is checking duplicate account IDs. Today's import files are still usable, but support should hold the reconciliation email until Monday.",
+    "referenceSample": "The 9,000-row test import will finish Monday. We’re checking for duplicate account IDs and need more time. Keep using today’s files. Hold the reconciliation email until Monday."
+  },
+  {
+    "id": "email-export-rename",
+    "writingType": "email",
+    "brief": "Email analysts about next Wednesday's export change. The field named queued_at will become received_at. For 30 days both names are present and have the same value. Ask analysts to update scheduled queries during that window.",
+    "referenceSample": "Update your scheduled queries to use received_at when Wednesday’s export ships. Both names will carry the same timestamp for 30 days. After that, the export will drop queued_at."
+  },
+  {
+    "id": "email-demo-data",
+    "writingType": "email",
+    "brief": "Tell workshop hosts that the synthetic demo workspace resets at 08:00 UTC every morning. Hosts can export saved filters as JSON. Ask anyone running a workshop across two days to export filters at the end of day one.",
+    "referenceSample": "Save your filters as JSON at the end of day one if your workshop runs across two days. The demo workspace resets each morning at 08:00 UTC and clears saved filters. Bring the JSON file back on day two."
+  },
+  {
+    "id": "blog-durable-drafts",
+    "writingType": "blog",
+    "brief": "Write a short article opening about autosave that reports whether a draft reached disk. In the example an editor accepts keystrokes while a removable drive disconnects. Explain why a save indicator should show the last confirmed write.",
+    "referenceSample": "An editor can keep accepting keystrokes after the drive under it disappears. Everything looks fine until you close the window. Show the time of the last write the disk confirmed so the writer can see how much work is still at risk."
+  },
+  {
+    "id": "blog-slow-tests",
+    "writingType": "blog",
+    "brief": "Open a post about finding the cause of a slow test suite. One project spends 34 of 40 seconds creating the same test index in each test. Advise readers to measure setup before rewriting assertions.",
+    "referenceSample": "Time the setup before you rewrite a single assertion. In one 40-second suite, tests spent 34 seconds building the same index over and over. The assertions barely mattered to the runtime. The clock told the team where to look."
+  },
+  {
+    "id": "blog-batch-size",
+    "writingType": "blog",
+    "brief": "Write an opening about choosing a thumbnail batch size. In this made-up benchmark, 16 images use 180 MB and 64 use 610 MB. A desktop helper has a 256 MB budget. Explain which batch size to ship and why.",
+    "referenceSample": "I’d ship batches of 16. They use 180 MB in this test, which fits the helper’s 256 MB budget. A batch of 64 uses 610 MB. If you raise the batch size, measure memory on the machine that has to run it."
+  },
+  {
+    "id": "blog-error-copy",
+    "writingType": "blog",
+    "brief": "Open an article about error messages that help readers recover. Use a failed calendar import caused by two events sharing an ID. The app knows the duplicate ID and both line numbers. Explain what it should report.",
+    "referenceSample": "When a calendar import stops on a duplicate ID, show the ID and both line numbers. The importer already has them. Give that detail to the person who can fix the file and try again."
+  },
+  {
+    "id": "blog-small-index",
+    "writingType": "blog",
+    "brief": "Write an opening about choosing what to index in a local notes app. People search for recent notes more often than old attachments. An example laptop takes 2 minutes to index notes and 18 minutes to index attachments. Explain how ordering the work changes what users can do.",
+    "referenceSample": "Index notes first. On this laptop they take 2 minutes, so people can look up recent work while the app spends another 18 minutes indexing attachments. Order the work by what someone is waiting to do."
+  },
+  {
+    "id": "blog-version-labels",
+    "writingType": "blog",
+    "brief": "Open a post about naming app versions in support conversations. The desktop app can show a release number and a 7-character build ID. Two builds can share a release number during a staged rollout. Explain why including both details in a bug report saves time.",
+    "referenceSample": "Ask for the release number and the seven-character build ID when someone reports a bug. During a staged rollout, two builds can show the same release number. With the ID, support can tell which version the person actually ran."
+  },
+  {
+    "id": "prd-offline-queue",
+    "writingType": "prd",
+    "brief": "Write the problem and scope for an offline image upload queue. Field staff capture images in areas without service. Preserve at most 20 pending images on the device and retry when the app reconnects. The feature does not include background sync while the app is closed.",
+    "referenceSample": "Field staff lose image uploads when they work outside coverage. Save up to 20 pending images on the device and retry when the open app reconnects. If staff close the app, upload resumes the next time they open it with a connection."
+  },
+  {
+    "id": "prd-tag-audit",
+    "writingType": "prd",
+    "brief": "Draft a PRD requirement for a tag audit. Workspace admins need a preview of unused tags before removing them. A tag is unused when zero active documents reference it, even if archived documents do. Include a confirmation step and exclude automated deletion.",
+    "referenceSample": "Show admins which tags no active document uses. A tag can appear in the preview even if an archived document still refers to it. Admins choose which tags to remove and confirm the deletion themselves."
+  },
+  {
+    "id": "prd-search-resume",
+    "writingType": "prd",
+    "brief": "Write a PRD requirement for reopening a saved search. Analysts want the last query and filters restored when reopening a project. Sort order resets to newest first. Keep the state on the same device and never store results.",
+    "referenceSample": "Restore the last query and filters when an analyst reopens a project on the same device. Sort the fresh results newest first. Save the query and filters locally, then fetch the results on reopen."
+  },
+  {
+    "id": "prd-thumbnail-errors",
+    "writingType": "prd",
+    "brief": "Write a problem and acceptance criteria for thumbnail errors in a media browser. At present the whole view stops when one image cannot load. Keep rendering other images and show a Retry button on the failed item. Keep the item in its original position.",
+    "referenceSample": "One failed thumbnail currently stops the media browser from showing the rest. Keep each item in place and render the images that load. Add Retry to the failed item so someone can retry that image without refreshing the view."
+  },
+  {
+    "id": "prd-session-expiry",
+    "writingType": "prd",
+    "brief": "Draft requirements to warn editors before a browser session expires. Show a warning 5 minutes before expiry, let the editor extend the session once, and keep the unsaved draft on the current device if the session lapses.",
+    "referenceSample": "Warn editors 5 minutes before their session expires and let them extend it once. If the session lapses, keep the unsaved draft on this device. The editor can pick it up after signing in again."
+  },
+  {
+    "id": "prd-import-preview",
+    "writingType": "prd",
+    "brief": "Write the acceptance criteria for previewing a CSV import. Show the first 10 rows and mark any missing required columns. Disable Import until all required columns are present. Parsing failures should identify the first affected row if known.",
+    "referenceSample": "Show the first 10 rows before the user imports a CSV. Mark missing required columns and disable Import until the file includes them. If parsing fails and the app knows where, show the first affected row."
+  },
+  {
+    "id": "outreach-theme-check",
+    "writingType": "outreach",
+    "brief": "Contact a maintainer of a fictional documentation theme to ask for a review of a print CSS patch. The patch removes navigation from printed pages. Ask whether the team wants a visual test included before opening the pull request.",
+    "referenceSample": "I have a CSS patch that hides the navigation when readers print a page. Would you want a visual test in the pull request? I can include one before I send it for review."
+  },
+  {
+    "id": "outreach-reader-study",
+    "writingType": "outreach",
+    "brief": "Invite a volunteer coordinator to try a synthetic reading-room booking prototype. The trial is 15 minutes and covers only the room cancellation flow. Offer a recorded walkthrough if they prefer to test asynchronously.",
+    "referenceSample": "Would you spend 15 minutes trying the room cancellation flow in our booking prototype? I can send a recorded walkthrough if you’d rather try it on your own time."
+  },
+  {
+    "id": "outreach-format-feedback",
+    "writingType": "outreach",
+    "brief": "Ask a fictional package maintainer for feedback on a proposed machine-readable diagnostics format. You have a sample with 3 errors and 2 warnings. Ask which diagnostic fields a downstream formatter would need.",
+    "referenceSample": "I’m drafting a diagnostics format and have a sample with 3 errors and 2 warnings. Which fields would your formatter need from each entry? I can share the sample if that helps."
+  },
+  {
+    "id": "outreach-screen-reader",
+    "writingType": "outreach",
+    "brief": "Ask a volunteer tester to try keyboard navigation in a fictional log viewer. The check takes 10 minutes and covers moving from the filters to a log row and back. Ask them to report where focus lands when they close a row.",
+    "referenceSample": "Could you try the log viewer with a keyboard for 10 minutes? Open a row from the filters, close it, and tell me where focus lands. That’s the part I’m checking."
+  },
+  {
+    "id": "outreach-fixture-format",
+    "writingType": "outreach",
+    "brief": "Ask a maintainer whether a fictional parser could accept a proposed test fixture for quoted tabs. You have a 6-line input that reproduces the parsing issue. Ask whether the maintainer prefers adding the fixture to the existing table tests or opening a separate case.",
+    "referenceSample": "I have a six-line fixture that shows what happens when a quoted field contains a tab. Would you add it to the existing table tests or keep it as a separate case? I can send it either way."
+  },
+  {
+    "id": "outreach-cli-pilot",
+    "writingType": "outreach",
+    "brief": "Invite a small open-source study group to try a fictional command-line tool that previews which files an archive will contain. Ask one member to run it on a sample repository and tell you whether the output made the include and exclude rules clear.",
+    "referenceSample": "Could one person in your group run the archive preview on the sample repository? I’d like to know whether the output tells you which files will go in and why the others stay out."
+  },
+  {
+    "id": "changelog-undo-delete",
+    "writingType": "changelog",
+    "brief": "Write a changelog entry for undoing a label deletion in a prototype issue tracker. The Undo action stays available for 15 seconds and restores the label's name and issue assignments. It works for one deletion at a time.",
+    "referenceSample": "You have 15 seconds to undo a label deletion. Undo restores its name and issue assignments. The option applies to the most recent deletion."
+  },
+  {
+    "id": "changelog-tab-export",
+    "writingType": "changelog",
+    "brief": "Write a changelog entry for a JSON tab export in a fictional terminal app. The export includes tab titles and working directories. It omits command history and environment variables. Users open it from File, then Export Tabs.",
+    "referenceSample": "Use File → Export Tabs to save tab titles and working directories to JSON. The export leaves out command history and environment variables."
+  },
+  {
+    "id": "changelog-journal-filter",
+    "writingType": "changelog",
+    "brief": "Write a changelog entry for a filter that selects unsynced entries in a prototype maintenance journal. The new filter appears beside the date filter and applies only to the current workspace.",
+    "referenceSample": "Find the Unsynced filter beside the date filter. It shows entries in the current workspace that still need to sync."
+  },
+  {
+    "id": "changelog-ci-retry",
+    "writingType": "changelog",
+    "brief": "Write a changelog entry for retrying one failed stage in a fictional CI dashboard. Users with write access can retry from the stage menu. The dashboard keeps logs from past attempts.",
+    "referenceSample": "If you have write access, open the failed stage’s menu and select Retry. The dashboard reruns that stage and keeps the logs from earlier attempts."
+  },
+  {
+    "id": "changelog-sort-preference",
+    "writingType": "changelog",
+    "brief": "Write a changelog entry for a local file picker that now remembers its sort order. It stores a separate sort order per folder on the current device. Reset sorting from the View menu.",
+    "referenceSample": "The file picker now remembers how you sorted each folder on this device. To restore the default order, choose Reset Sorting in the View menu."
+  },
+  {
+    "id": "changelog-svg-limit",
+    "writingType": "changelog",
+    "brief": "Write a changelog entry for a chart tool that now exports SVG along with PNG. SVG preserves editable text, but embedded raster logos stay raster. Find the new format in the existing Download menu.",
+    "referenceSample": "Select SVG in the Download menu to export a chart with editable text. Embedded raster logos keep their original format. PNG is still available in the same menu."
+  }
+]

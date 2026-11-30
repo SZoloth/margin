@@ -95,6 +95,24 @@ A failed generation surfaces as an error for that sample — a zero-issue or
 all-failed run is invalid evidence, not a pass. Comparison runs save to
 `mcp/scripts/regression/comparison-<date>.json` (gitignored).
 
+### Held-out blind evaluation
+
+```bash
+cd mcp
+pnpm eval:blind --mock --ablate --limit 5  # Verify the harness without model calls
+pnpm eval:blind --ablate                 # Score with the configured model commands
+```
+
+If the `tsx` launcher reports `listen EPERM` on its IPC socket, run `node --import tsx scripts/held-out-blind-eval.ts --mock --ablate --limit 5` from `mcp`.
+
+The public benchmark deterministically holds out half of 30 synthetic briefs and reference passages across email, blog, PRD, outreach, and changelog. Use only the in-sample examples to develop a rule profile. The generator sees the held-out brief and any assigned rules. The judge sees the brief, the reference, and two unlabeled drafts. The harness calls the judge separately in each order and counts a disagreement between winning drafts as `tie_pos_bias`. The win rate includes all ties in its denominator.
+
+`--ablate` leaves out one rule at a time and compares each variant against the same uncoached drafts. Each rule reports paired `helped / hurt` counts and an exact two-sided McNemar sign-test p-value: `inconclusive` when net discordant pairs are zero, `review` when directional with `p > 0.10`, and `keep` or `prune` only when `p <= 0.10`. At a `0%` floor or `100%` ceiling win rate, single-rule ablations cannot separate neutral rules from rules masked by another rule. Use the live scores to investigate individual rules. Mock scores only verify the harness.
+
+`MARGIN_EVAL_CMD` generates drafts. `MARGIN_JUDGE_CMD` scores them and falls back to the generation command. Both read prompts on stdin and write to stdout. The judge must return one JSON verdict. Each example takes four model calls, plus up to three more for each rule you ablate.
+
+`--corpus` and `--rules` accept public JSON fixture paths inside the worktree. Defaults live in `mcp/scripts/fixtures/`. Use `--out` and `--md-out` to choose report paths inside the worktree. By default, the script writes `mcp/scripts/regression/held-out-blind-latest.json` and a Markdown file beside it.
+
 ## Release Confidence
 
 Changes are ready to hand off when:

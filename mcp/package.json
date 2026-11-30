@@ -12,7 +12,8 @@
     "test:watch": "vitest",
     "eval:check": "tsx scripts/compliance-check.ts",
     "eval:adversarial": "tsx scripts/adversarial-test.ts",
-    "eval:comparison": "tsx scripts/adversarial-test.ts --mode comparison --save"
+    "eval:comparison": "tsx scripts/adversarial-test.ts --mode comparison --save",
+    "eval:blind": "tsx scripts/held-out-blind-eval.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.0",

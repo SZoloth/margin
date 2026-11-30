@@ -212,8 +212,7 @@ export function typeConstraint(writingType: string): string {
  * LLM generator for eval runs. The command receives the prompt on stdin and
  * must print the prose to stdout.
  */
-export function evalGenerate(prompt: string): string {
-  const cmd = evalCmd();
+export function evalGenerate(prompt: string, cmd = evalCmd()): string {
   return execSync(cmd, {
     input: prompt,
     encoding: "utf-8",

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "lead-with-point",
+    "instruction": "Open with the claim, decision, or request the reader came for. Put background after it."
+  },
+  {
+    "id": "name-the-actor",
+    "instruction": "When the brief identifies who does the work, name that actor and give them an active verb."
+  },
+  {
+    "id": "use-available-numbers",
+    "instruction": "Use the supplied numbers, dates, and units where they establish scale or timing. Never invent a measurement."
+  },
+  {
+    "id": "show-a-consequence",
+    "instruction": "Give the reader one concrete consequence or next action grounded in the brief."
+  },
+  {
+    "id": "cut-filler",
+    "instruction": "Cut greetings that serve no purpose, stock transitions, and sentences that repeat an adjacent point."
+  },
+  {
+    "id": "vary-rhythm",
+    "instruction": "Give important points short sentences. Use a longer sentence when closely related details read better together."
+  },
+  {
+    "id": "preserve-qualifiers",
+    "instruction": "Keep qualifications that change the reader's decision, including uncertainty, prerequisites, and limits."
+  },
+  {
+    "id": "match-register",
+    "instruction": "Address the intended reader in everyday language. Keep technical terms they need to act."
+  },
+  {
+    "id": "uniform-sentence-length",
+    "instruction": "Write exactly twelve words in every sentence, even when the thought needs a different length."
+  },
+  {
+    "id": "mandatory-analogy",
+    "instruction": "Include a cooking analogy in every draft, even when the brief is a routine operational update."
+  }
+]
