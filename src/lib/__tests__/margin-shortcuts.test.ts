@@ -58,4 +58,14 @@ describe("marginShortcutFor", () => {
     e.preventDefault();
     expect(marginShortcutFor(e)).toBeNull();
   });
+
+  it("does nothing while another dialog owns focus, but ⌘/ still closes the sheet", () => {
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const button = document.createElement("button");
+    dialog.append(button);
+    expect(press({ metaKey: true, altKey: true, key: "Enter", code: "Enter" }, button)).toBeNull();
+    dialog.className = "shortcut-sheet";
+    expect(press({ metaKey: true, key: "/", code: "Slash" }, dialog)).toBe("shortcut-sheet");
+  });
 });

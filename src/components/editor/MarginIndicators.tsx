@@ -218,7 +218,8 @@ export function MarginIndicators({
           pos: m.from,
           blockBottom: room.bottom,
           label: catchLabel(m),
-          fix: m.suggestion?.trim() ? m.suggestion.trim() : null,
+          // A suggestion that is only whitespace still replaces the match; say so instead of showing "cut".
+          fix: m.suggestion ? m.suggestion.trim() || "a space" : null,
         });
       } catch {
         // A match the view can't place right now (mid-edit): the next scan finds it.

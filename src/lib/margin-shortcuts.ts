@@ -25,13 +25,20 @@ function isTypingElsewhere(target: EventTarget | null): boolean {
   );
 }
 
+/** A dialog that owns focus (unsaved changes, a note card) keeps the editor's shortcuts from acting behind it. The shortcut sheet is the exception: ⌘/ closes it. */
+function isInOtherDialog(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const dialog = target.closest('[role="dialog"], [role="alertdialog"]');
+  return dialog !== null && !dialog.classList.contains("shortcut-sheet");
+}
+
 /**
  * Which margin shortcut a key press is, if any. Every one carries a modifier
  * so bare letters always type, and none fires while typing in an input,
  * textarea or the note composer (where ⌘⏎ already saves the note).
  */
 export function marginShortcutFor(e: KeyEventLike): MarginShortcut | null {
-  if (e.defaultPrevented || isTypingElsewhere(e.target)) return null;
+  if (e.defaultPrevented || isTypingElsewhere(e.target) || isInOtherDialog(e.target)) return null;
   if (e.ctrlKey && e.metaKey) {
     return !e.altKey && !e.shiftKey && e.code === "KeyM" ? "cycle-mode" : null;
   }
