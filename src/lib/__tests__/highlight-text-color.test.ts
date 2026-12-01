@@ -17,9 +17,19 @@ const EDITOR_CSS = path.resolve(__dirname, "../../styles/editor.css");
 describe("highlight marks", () => {
   it("inherit the text color for every highlight color", () => {
     const css = fs.readFileSync(EDITOR_CSS, "utf8");
-    // One rule covers every colour; the colours differ only in their shapes.
+    // One rule covers every colour; the colours differ only in the band token.
     const rule = css.match(/\.tiptap mark\[data-color\]\s*\{([^}]*)\}/);
     expect(rule).not.toBeNull();
     expect(rule![1]).toMatch(/(^|[;\s])color:\s*inherit/);
+  });
+
+  it("paints a flat band from each colour's token", () => {
+    const css = fs.readFileSync(EDITOR_CSS, "utf8");
+    for (const color of ["yellow", "green", "blue", "pink", "orange"]) {
+      expect(css).toMatch(
+        new RegExp(`mark\\[data-color="${color}"\\]\\s*\\{\\s*--hl:\\s*var\\(--color-highlight-${color}\\)`),
+      );
+    }
+    expect(css).not.toMatch(/animation:\s*highlight-/);
   });
 });

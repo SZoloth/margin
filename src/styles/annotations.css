@@ -536,26 +536,32 @@
   }
 }
 
-/* Resurfaced writing rules: a hand-drawn squiggle in the rule's colour
-   (shapes in mark-shapes.css), so a catch reads as your pen, not a link or a
-   spellcheck. One squiggle per wrapped line. */
-@property --rv-draw {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 1;
-}
-
+/* Resurfaced writing rules: an underline in the rule's severity colour.
+   Must-fix is stronger, should-fix and nice-to-fix are softer. Nothing
+   animates when a catch appears. */
 .rule-violation {
   --rv-color: var(--color-warning);
-  background-image: var(--rv-squiggle);
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: calc(var(--rv-draw, 1) * 1200px) 6px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  padding-bottom: 3px;
+  --rv-line: var(--rv-color);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--rv-line);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 5px;
   cursor: pointer;
   transition: background-color 120ms var(--ease-micro);
+}
+
+/* The solid colour above is the fallback for WebViews without color-mix(). */
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .rule-violation {
+    --rv-line: color-mix(in srgb, var(--rv-color) 75%, transparent);
+  }
+  .rule-violation--must-fix {
+    --rv-line: var(--rv-color);
+  }
+  .rule-violation--nice-to-fix {
+    --rv-line: color-mix(in srgb, var(--rv-color) 65%, transparent);
+  }
 }
 
 .rule-violation--must-fix {
@@ -570,21 +576,8 @@
   --rv-color: var(--color-text-tertiary);
 }
 
-/* A rule that was just made: the squiggle draws in under each match, in
-   reading order (--rv-d staggers them), so the payoff is visible. */
-.rule-violation--fresh {
-  --rv-draw: 0;
-  animation: rv-draw 420ms var(--ease-entrance) var(--rv-d, 0ms) forwards;
-}
-
-@keyframes rv-draw {
-  to { --rv-draw: 1; }
-}
-
 /* "Caught N more" scrolled here: a brief wash that settles to the underline. */
 .rule-violation[data-flash] {
-  /* The flash replaces any draw-in still running; keep the squiggle drawn. */
-  --rv-draw: 1;
   animation: rv-flash 1500ms var(--ease-entrance) forwards;
 }
 
@@ -594,10 +587,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rule-violation--fresh {
-    animation: none;
-    --rv-draw: 1;
-  }
   .rule-violation[data-flash] {
     animation: none;
   }

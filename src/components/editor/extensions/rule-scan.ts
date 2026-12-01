@@ -20,8 +20,6 @@ interface RuleScanMeta {
   matches?: RuleMatch[];
   /** Mark one match as open — renders data-open on its decoration span. */
   open?: { from: number; to: number } | null;
-  /** A rule that was just made: its matches draw in, in reading order. */
-  fresh?: string | null;
   /** One match to wash briefly, after "Caught N more" scrolls to it. */
   flash?: { from: number; to: number } | null;
 }
@@ -32,7 +30,6 @@ interface RuleScanState {
   set: DecorationSet;
   matches: RuleMatch[];
   open: Range | null;
-  fresh: string | null;
   flash: Range | null;
 }
 
@@ -173,31 +170,24 @@ export function scanDocForRules(doc: PMNode, rules: WritingRule[]): RuleMatch[] 
 
 interface DecoState {
   open: Range | null;
-  fresh: string | null;
   flash: Range | null;
 }
-
-const FRESH_STAGGER_MS = 180;
 
 function sameRange(m: Range, r: Range | null): boolean {
   return !!r && m.from === r.from && m.to === r.to;
 }
 
 function buildDecorations(state: EditorState, matches: RuleMatch[], s: DecoState): DecorationSet {
-  let freshIndex = 0;
   const decos = matches
     .filter((m) => m.from < m.to && m.to <= state.doc.content.size)
-    .map((m) => {
-      const isFresh = s.fresh !== null && m.ruleId === s.fresh;
-      const delay = isFresh ? freshIndex++ * FRESH_STAGGER_MS : 0;
-      return Decoration.inline(m.from, m.to, {
-        class: `rule-violation rule-violation--${m.severity}${isFresh ? " rule-violation--fresh" : ""}`,
+    .map((m) =>
+      Decoration.inline(m.from, m.to, {
+        class: `rule-violation rule-violation--${m.severity}`,
         "data-rule-id": m.ruleId,
-        ...(isFresh ? { style: `--rv-d: ${delay}ms` } : {}),
         ...(sameRange(m, s.open) ? { "data-open": "" } : {}),
         ...(sameRange(m, s.flash) ? { "data-flash": "" } : {}),
-      });
-    });
+      }),
+    );
   return DecorationSet.create(state.doc, decos);
 }
 
@@ -246,11 +236,6 @@ export function setRuleScanMatches(tr: Transaction, matches: RuleMatch[]): Trans
   return tr.setMeta(ruleScanKey, { ...(tr.getMeta(ruleScanKey) ?? {}), matches } satisfies RuleScanMeta);
 }
 
-/** Mark a just-made rule so its matches draw in; null clears it. */
-export function setRuleScanFresh(tr: Transaction, ruleId: string | null): Transaction {
-  return tr.setMeta(ruleScanKey, { ...(tr.getMeta(ruleScanKey) ?? {}), fresh: ruleId } satisfies RuleScanMeta);
-}
-
 /** Wash one match briefly (data-flash); null clears it. */
 export function setRuleScanFlash(tr: Transaction, range: Range | null): Transaction {
   return tr.setMeta(ruleScanKey, {
@@ -281,10 +266,9 @@ export const RuleScan = Extension.create({
         key: ruleScanKey,
         state: {
           init: (_config, state) => ({
-            set: buildDecorations(state, [], { open: null, fresh: null, flash: null }),
+            set: buildDecorations(state, [], { open: null, flash: null }),
             matches: [],
             open: null,
-            fresh: null,
             flash: null,
           }),
           apply(tr, old, _oldState, newState) {
@@ -293,7 +277,6 @@ export const RuleScan = Extension.create({
               const next = {
                 matches: meta.matches !== undefined ? meta.matches : old.matches,
                 open: "open" in meta ? (meta.open ?? null) : old.open,
-                fresh: "fresh" in meta ? (meta.fresh ?? null) : old.fresh,
                 flash: "flash" in meta ? (meta.flash ?? null) : old.flash,
               };
               return { ...next, set: buildDecorations(newState, next.matches, next) };
@@ -305,7 +288,6 @@ export const RuleScan = Extension.create({
               set: old.set.map(tr.mapping, tr.doc),
               matches: mapMatches(old.matches, tr),
               open: mapRange(old.open),
-              fresh: old.fresh,
               flash: mapRange(old.flash),
             };
           },

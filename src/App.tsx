@@ -14,7 +14,6 @@ import { RuleViolationPopover } from "@/components/editor/RuleViolationPopover";
 import {
   replaceAllRuleMatches,
   setRuleScanFlash,
-  setRuleScanFresh,
   setRuleScanMatches,
   setRuleScanOpen,
 } from "@/components/editor/extensions/rule-scan";
@@ -884,8 +883,8 @@ export default function App() {
     return () => { cancelled = true; };
   }, [doc.currentDoc?.id]);
 
-  // A rule just made with "Never write this": its matches draw in, and if it
-  // caught text outside the view, a chip says so and scrolls there.
+  // A rule just made with "Never write this": if it caught text outside the
+  // view, a chip says so and scrolls there.
   const freshRuleIdRef = useRef<string | null>(null);
   const [caught, setCaught] = useState<{ ruleId: string; count: number; direction: "above" | "below" } | null>(null);
   const offscreenMatches = useCallback((ruleId: string) => {
@@ -946,18 +945,10 @@ export default function App() {
     const runScan = () => {
       if (editor.isDestroyed) return;
       const matches = scanDocForMatches(editor.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current });
-      let tr = setRuleScanMatches(editor.state.tr, matches);
+      const tr = setRuleScanMatches(editor.state.tr, matches);
       const fresh = freshRuleIdRef.current;
       if (fresh) {
         freshRuleIdRef.current = null;
-        tr = setRuleScanFresh(tr, fresh);
-        const n = matches.filter((m) => m.ruleId === fresh).length;
-        window.setTimeout(() => {
-          if (editor.isDestroyed) return;
-          const clear = setRuleScanFresh(editor.state.tr, null);
-          clear.setMeta("addToHistory", false);
-          editor.view.dispatch(clear);
-        }, 700 + n * 180);
         requestAnimationFrame(() => refreshCaught(fresh));
       }
       tr.setMeta("addToHistory", false);
@@ -1137,29 +1128,10 @@ export default function App() {
       if (markOps.length > 0) {
         const tr = editor.state.tr;
         for (const op of markOps) {
-          tr.addMark(op.from, op.to, markType.create({ color: op.color, highlightId: op.id, fresh: true }));
+          tr.addMark(op.from, op.to, markType.create({ color: op.color, highlightId: op.id }));
         }
         tr.setMeta("addToHistory", false);
         dispatchPreservingScroll(editor, tr);
-
-        // Clear `fresh` once the entrance animation has played — without this
-        // the attr would retrigger the animation on unrelated re-renders.
-        setTimeout(() => {
-          if (editor.isDestroyed) return;
-          const clearTr = editor.state.tr;
-          editor.state.doc.descendants((node, pos) => {
-            if (!node.isText) return;
-            const m = node.marks.find((mk) => mk.type.name === "highlight" && mk.attrs.fresh);
-            if (m) {
-              clearTr.removeMark(pos, pos + node.nodeSize, m);
-              clearTr.addMark(pos, pos + node.nodeSize, markType.create({ ...m.attrs, fresh: false }));
-            }
-          });
-          if (clearTr.steps.length > 0) {
-            clearTr.setMeta("addToHistory", false);
-            dispatchPreservingScroll(editor, clearTr);
-          }
-        }, 600);
       }
       return ids;
     },

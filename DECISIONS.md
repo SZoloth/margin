@@ -313,7 +313,7 @@ Settings had seven pages in three different layouts. Two of them were thin: Writ
 
 ## ADR-013: Marks look hand-made, and notes live in the margin
 
-**Date:** 2026-12-01 · **Status:** Accepted (Sam chose "A's marks with B's margin", Dec 1)
+**Date:** 2026-12-01 · **Status:** Superseded in part by ADR-014 (marks, squiggles and the notes-only margin)
 
 ### Context
 
@@ -337,3 +337,31 @@ A holistic design pass, drawn from Sam's mymind saves tagged margin, found the r
 ### Not done yet
 
 Checked in Chromium against the browser stubs (light and dark, 1440 and 800 px) and with the `never-write-this`, `highlight-and-note` and `highlight-only` journeys. Not yet seen in the Tauri WebKit view on Sam's Mac, where `@property` animation and `box-decoration-break` are the parts to watch.
+
+## ADR-014: The margin is the interface
+
+**Date:** 2026-12-01 · **Status:** Accepted (Sam picked direction B on the Twombly canvas "Margin directions", Dec 1)
+
+### Context
+
+Sam used the 1.20 release and still disliked it. A stripped-down Tauri build and the stale native Swift build both felt rough, so the stack was not the cause. Four live directions went on a Twombly canvas: a Reader-style notebook panel (A), margin only (B), proofreader's marks (C) and a semantic zoom (D). Sam rejected C outright, parked D as a later visualizing view, and chose B. His notes on B asked for overflow and edge cases to be designed, for the marginalia to hide and show, and for keyboard shortcuts that leave plain letters free, because Margin is for writing too.
+
+### Decision
+
+- **Marks are flat and instant.** Highlights are a plain tinted band; rule catches are a 1.5 px underline in the rule's severity colour. Nothing animates when a mark appears, because marking is the most frequent action. The felt-tip bands, squiggles and their generator are removed.
+- **The right margin carries everything.** Each note and each rule catch sits level with its line. Hovering either side lights its pair.
+- **Placement is by priority, with an honest fold.** Within a paragraph, entries are kept in this order until the room runs out: Sam's notes, then hard-rule catches, then soft catches. A paragraph's room runs down to the next marked passage, capped a little past its own end. What does not fit folds into a "+N more" chip on that line, which expands in place. Shown entries keep reading order.
+- **Long notes stop at three lines** and open in full on hover or focus.
+- **The margin has three modes: All, Notes, Off**, cycled with ⌃⌘M and remembered. The text never moves between modes.
+- **Every shortcut has a modifier.** Bare letters always type. Shortcuts avoid ⌘H, ⌘M and ⌘N, which macOS reserves. New ones: ⌘' and ⌘⇧' step through catches, ⌘⏎ accepts the focused catch, ⌘⌥⏎ accepts all, ⌘/ shows the sheet. Existing ones stay (⌘⇧H highlight, ⌘⌥M note).
+
+### Considered
+
+- **A notebook panel** (A). Clear, but it is Readwise Reader's layout and separates notes from their lines.
+- **Proofreader's marks** (C). Rejected by Sam.
+- **Semantic zoom** (D). Kept for later as an optional view, not the main reading experience.
+
+### Not done yet
+
+Landed first: flat marks (highlight bands and plain underlines). Landing next in the same branch: rule catches in the margin with the priority fold, the All/Notes/Off modes, and the catch shortcuts. Narrow windows still fall back to dots; the prototype's fold-under-the-paragraph pattern (from Tufte-CSS) is the next step. The title bar stays as it is for now.
+
