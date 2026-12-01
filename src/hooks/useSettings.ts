@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { isMarginMode, type MarginMode } from "@/lib/margin-mode";
 
 export interface Settings {
   theme: "light" | "dark" | "system";
@@ -9,6 +10,8 @@ export interface Settings {
   readerWidth: "narrow" | "default" | "wide";
   defaultHighlightColor: "yellow" | "green" | "blue" | "pink" | "orange";
   aiTells: boolean;
+  /** What the right margin shows: notes and catches, notes only, or nothing. */
+  marginMode: MarginMode;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -20,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   readerWidth: "default",
   defaultHighlightColor: "yellow",
   aiTells: true,
+  marginMode: "all",
 };
 
 const STORAGE_KEY = "margin-settings";
@@ -65,7 +69,9 @@ function loadSettings(): Settings {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored);
-      return { ...DEFAULT_SETTINGS, ...parsed };
+      const settings: Settings = { ...DEFAULT_SETTINGS, ...parsed };
+      if (!isMarginMode(settings.marginMode)) settings.marginMode = DEFAULT_SETTINGS.marginMode;
+      return settings;
     }
   } catch {
     // Corrupt storage — use defaults
@@ -88,6 +94,9 @@ function applyToDOM(settings: Settings) {
 
   // Theme
   root.setAttribute("data-theme", resolveTheme(settings.theme));
+
+  // Margin mode: CSS dims rule underlines when the margin isn't showing them
+  root.setAttribute("data-margin-mode", settings.marginMode);
 
   // Reader typography
   root.style.setProperty("--reader-font-family", FONT_FAMILY_MAP[settings.fontFamily]);

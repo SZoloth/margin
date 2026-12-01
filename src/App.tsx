@@ -9,19 +9,22 @@ import { UIFork } from "uifork";
 const Reader = lazy(() => import("@/components/editor/Reader"));
 import { SelectionToolbar } from "@/components/editor/SelectionToolbar";
 import { ReaderControls } from "@/components/editor/ReaderControls";
+import { MarginModeControl } from "@/components/editor/MarginModeControl";
+import { ShortcutSheet } from "@/components/editor/ShortcutSheet";
+import { useCatches } from "@/components/editor/useCatches";
 import { HighlightThread } from "@/components/editor/HighlightThread";
 import { RuleViolationPopover } from "@/components/editor/RuleViolationPopover";
 import {
-  replaceAllRuleMatches,
   setRuleScanFlash,
-  setRuleScanFresh,
   setRuleScanMatches,
+  getRuleScanState,
   setRuleScanOpen,
 } from "@/components/editor/extensions/rule-scan";
 import { scanDocForMatches, tellAsWritingRule, isTellRuleId } from "@/components/editor/extensions/tells-scan";
 import { ExportAnnotationsPopover } from "@/components/editor/ExportAnnotationsPopover";
 import { useDocument } from "@/hooks/useDocument";
 import { useHighlightShortcut } from "@/hooks/useHighlightShortcut";
+import { useMarginShortcuts } from "@/hooks/useMarginShortcuts";
 import { useAnnotations } from "@/hooks/useAnnotations";
 import { useKeepLocal } from "@/hooks/useKeepLocal";
 import { useFileWatcher } from "@/hooks/useFileWatcher";
@@ -40,6 +43,7 @@ import type { SnapshotData } from "@/hooks/useTabs";
 import { createAnchor, resolveAnchor, buildDocTextMap, docPosToFlat, flatToDocPos } from "@/lib/text-anchoring";
 import { allowedMarkRanges, planHighlightOverlap, collectMarkIdsInRange, rangeFullyMarked } from "@/lib/highlight-ranges";
 import { applyAcceptedCorrection } from "@/lib/apply-accepted-correction";
+import { nextMarginMode } from "@/lib/margin-mode";
 import { saveAndCloseTab } from "@/lib/save-and-close";
 import { restoreHighlightWithNotes } from "@/lib/restore-highlight";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-colors";
@@ -92,20 +96,6 @@ function dispatchPreservingScroll(editor: Editor, tr: Transaction): void {
       el.scrollTop = top;
     });
   }
-}
-
-// Keep the matched text's capitalization when applying a fix —
-// "Leverage" → "Use", not "use".
-function preserveCase(matched: string, replacement: string): string {
-  if (!matched || !replacement) return replacement;
-  if (matched.length > 1 && matched === matched.toUpperCase()) {
-    return replacement.toUpperCase();
-  }
-  const first = matched[0];
-  if (first && first === first.toUpperCase() && first !== first.toLowerCase()) {
-    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
-  }
-  return replacement;
 }
 
 export default function App() {
@@ -876,6 +866,35 @@ export default function App() {
   writingRulesRef.current = writingRules;
   const aiTellsRef = useRef(settings.aiTells);
   aiTellsRef.current = settings.aiTells;
+  const setMarginMode = useCallback((mode: typeof settings.marginMode) => setSetting("marginMode", mode), [setSetting]);
+  const catches = useCatches({
+    editor,
+    rulesRef: writingRulesRef,
+    aiTellsRef,
+    marginMode: settings.marginMode,
+    setMarginMode,
+  });
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  useMarginShortcuts((shortcut) => {
+    if (shortcut === "shortcut-sheet") {
+      setShowShortcuts((open) => !open);
+      return true;
+    }
+    if (showShortcuts) return false;
+    switch (shortcut) {
+      case "cycle-mode":
+        setMarginMode(nextMarginMode(settings.marginMode));
+        return true;
+      case "next-catch":
+        return catches.step(1);
+      case "prev-catch":
+        return catches.step(-1);
+      case "accept-catch":
+        return catches.acceptFocused();
+      case "accept-all":
+        return catches.acceptAll();
+    }
+  }, !showSettings && !learn);
   useEffect(() => {
     let cancelled = false;
     getWritingRules()
@@ -884,8 +903,8 @@ export default function App() {
     return () => { cancelled = true; };
   }, [doc.currentDoc?.id]);
 
-  // A rule just made with "Never write this": its matches draw in, and if it
-  // caught text outside the view, a chip says so and scrolls there.
+  // A rule just made with "Never write this": if it caught text outside the
+  // view, a chip says so and scrolls there.
   const freshRuleIdRef = useRef<string | null>(null);
   const [caught, setCaught] = useState<{ ruleId: string; count: number; direction: "above" | "below" } | null>(null);
   const offscreenMatches = useCallback((ruleId: string) => {
@@ -946,18 +965,10 @@ export default function App() {
     const runScan = () => {
       if (editor.isDestroyed) return;
       const matches = scanDocForMatches(editor.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current });
-      let tr = setRuleScanMatches(editor.state.tr, matches);
+      const tr = setRuleScanMatches(editor.state.tr, matches);
       const fresh = freshRuleIdRef.current;
       if (fresh) {
         freshRuleIdRef.current = null;
-        tr = setRuleScanFresh(tr, fresh);
-        const n = matches.filter((m) => m.ruleId === fresh).length;
-        window.setTimeout(() => {
-          if (editor.isDestroyed) return;
-          const clear = setRuleScanFresh(editor.state.tr, null);
-          clear.setMeta("addToHistory", false);
-          editor.view.dispatch(clear);
-        }, 700 + n * 180);
         requestAnimationFrame(() => refreshCaught(fresh));
       }
       tr.setMeta("addToHistory", false);
@@ -990,7 +1001,7 @@ export default function App() {
       };
       // Clicking the open violation toggles it closed.
       const open = rulePopoverRef.current;
-      if (open && open.from === from && open.to === to) {
+      if (open && open.rule.id === ruleId && open.from === from && open.to === to) {
         const ed = editorRef.current;
         if (ed && !ed.isDestroyed) {
           const tr = setRuleScanOpen(ed.state.tr, null);
@@ -1001,6 +1012,21 @@ export default function App() {
         return;
       }
       const rule = writingRulesRef.current.find((r) => r.id === ruleId) ?? tellAsWritingRule(ruleId);
+      // Count from the live text: the cached matches lag typing by the scan's debounce, and "All N" must say what it will replace.
+      const ed = editorRef.current;
+      let liveRanges = allRanges;
+      if (ed && !ed.isDestroyed) {
+        const fresh = scanDocForMatches(ed.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current });
+        // An underline that outlived its catch (the text changed before the rescan) opens nothing: refresh the marks instead.
+        if (!fresh.some((m) => m.ruleId === ruleId && m.from === from && m.to === to)) {
+          const tr = setRuleScanOpen(setRuleScanMatches(ed.state.tr, fresh), null);
+          tr.setMeta("addToHistory", false);
+          ed.view.dispatch(tr);
+          setRulePopover(null);
+          return;
+        }
+        liveRanges = fresh.filter((m) => m.ruleId === ruleId).map((m) => ({ from: m.from, to: m.to }));
+      }
       if (rule)
         setRulePopover({
           rule,
@@ -1008,13 +1034,37 @@ export default function App() {
           el: el ?? null,
           from,
           to,
-          allRanges: allRanges ?? [],
+          allRanges: liveRanges ?? [],
           matched,
         });
     };
     window.addEventListener("margin:rule-violation", onRuleViolation);
     return () => window.removeEventListener("margin:rule-violation", onRuleViolation);
   }, []);
+
+  const closeRuleCard = useCallback(() => {
+    const ed = editorRef.current;
+    if (ed && !ed.isDestroyed && getRuleScanState(ed.state)?.open) {
+      const tr = setRuleScanOpen(ed.state.tr, null);
+      tr.setMeta("addToHistory", false);
+      ed.view.dispatch(tr);
+    }
+    setRulePopover(null);
+  }, []);
+
+  // Any edit closes the card, so its anchor, its "N of M" and Replace never point at a catch that moved.
+  useEffect(() => {
+    const ed = editor;
+    if (!ed || !rulePopover) return;
+    // "transaction", not "update": a file reload replaces the content without an update event.
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) closeRuleCard();
+    };
+    ed.on("transaction", onTransaction);
+    return () => {
+      ed.off("transaction", onTransaction);
+    };
+  }, [editor, rulePopover, closeRuleCard]);
 
   // A doc switch orphans the card — its anchor/ranges belong to the old doc.
   useEffect(() => setRulePopover(null), [doc.currentDoc?.id]);
@@ -1137,29 +1187,10 @@ export default function App() {
       if (markOps.length > 0) {
         const tr = editor.state.tr;
         for (const op of markOps) {
-          tr.addMark(op.from, op.to, markType.create({ color: op.color, highlightId: op.id, fresh: true }));
+          tr.addMark(op.from, op.to, markType.create({ color: op.color, highlightId: op.id }));
         }
         tr.setMeta("addToHistory", false);
         dispatchPreservingScroll(editor, tr);
-
-        // Clear `fresh` once the entrance animation has played — without this
-        // the attr would retrigger the animation on unrelated re-renders.
-        setTimeout(() => {
-          if (editor.isDestroyed) return;
-          const clearTr = editor.state.tr;
-          editor.state.doc.descendants((node, pos) => {
-            if (!node.isText) return;
-            const m = node.marks.find((mk) => mk.type.name === "highlight" && mk.attrs.fresh);
-            if (m) {
-              clearTr.removeMark(pos, pos + node.nodeSize, m);
-              clearTr.addMark(pos, pos + node.nodeSize, markType.create({ ...m.attrs, fresh: false }));
-            }
-          });
-          if (clearTr.steps.length > 0) {
-            clearTr.setMeta("addToHistory", false);
-            dispatchPreservingScroll(editor, clearTr);
-          }
-        }, 600);
       }
       return ids;
     },
@@ -1955,6 +1986,7 @@ export default function App() {
               Learn
             </button>
           )}
+          <MarginModeControl mode={settings.marginMode} onChange={setMarginMode} />
           <ReaderControls settings={settings} setSetting={setSetting} />
         </div>
         )
@@ -1972,6 +2004,7 @@ export default function App() {
                 setAutoFocusNew(true);
               }}
               activeHighlightId={focusHighlightId}
+              mode={settings.marginMode}
               layoutKey={`${settings.fontFamily}|${settings.fontSize}|${settings.lineSpacing}|${settings.readerWidth}`}
             />
             <MinimapRail
@@ -2107,6 +2140,8 @@ export default function App() {
         );
       })()}
 
+      {showShortcuts && <ShortcutSheet onClose={() => setShowShortcuts(false)} />}
+
       {rulePopover && (
         <RuleViolationPopover
           rule={rulePopover.rule}
@@ -2117,52 +2152,16 @@ export default function App() {
           matched={rulePopover.matched}
           allRanges={rulePopover.allRanges}
           // A tell's fix is advice ("cut it"), not replacement text.
-          onApply={isTellRuleId(rulePopover.rule.id) ? undefined : (from, to, replacement) => {
-            const ed = editorRef.current;
-            if (!ed || ed.isDestroyed) return;
-            // Apply only if the flagged text still sits at the same range —
-            // otherwise the card's MutationObserver will close it anyway.
-            const current = ed.state.doc.textBetween(from, to, "", "");
-            if (current !== rulePopover.matched) {
-              setRulePopover(null);
-              return;
-            }
-            const fixed = preserveCase(rulePopover.matched, replacement);
-            ed.chain().focus().insertContentAt({ from, to }, fixed).run();
-            const rescan = setRuleScanMatches(
-              ed.state.tr,
-              scanDocForMatches(ed.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current }),
-            );
-            rescan.setMeta("addToHistory", false);
-            ed.view.dispatch(rescan);
-            setRulePopover(null);
+          onApply={isTellRuleId(rulePopover.rule.id) ? undefined : (_from, _to, replacement) => {
+            // The card's catch is tracked through edits since it opened; a broken one changes nothing.
+            catches.applyOpen(rulePopover.rule.id, replacement);
+            closeRuleCard();
           }}
           onApplyAll={isTellRuleId(rulePopover.rule.id) ? undefined : (replacement) => {
-            const ed = editorRef.current;
-            if (!ed || ed.isDestroyed) return;
-            replaceAllRuleMatches(
-              ed,
-              rulePopover.rule.id,
-              (d) => scanDocForMatches(d, writingRulesRef.current, { aiTells: aiTellsRef.current }),
-              (current) => preserveCase(current, replacement),
-            );
-            const rescan = setRuleScanMatches(
-              ed.state.tr,
-              scanDocForMatches(ed.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current }),
-            );
-            rescan.setMeta("addToHistory", false);
-            ed.view.dispatch(rescan);
-            setRulePopover(null);
+            catches.applyRule(rulePopover.rule.id, replacement);
+            closeRuleCard();
           }}
-          onClose={() => {
-            const ed = editorRef.current;
-            if (ed && !ed.isDestroyed) {
-              const tr = setRuleScanOpen(ed.state.tr, null);
-              tr.setMeta("addToHistory", false);
-              ed.view.dispatch(tr);
-            }
-            setRulePopover(null);
-          }}
+          onClose={closeRuleCard}
         />
       )}
 

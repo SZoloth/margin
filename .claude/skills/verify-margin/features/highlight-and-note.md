@@ -21,3 +21,4 @@ Drags across "real-time insight", clicks Note on the `Selection` toolbar, picks 
 ## Gotchas
 
 - Stub data is in memory and resets on reload, so persistence across restarts is a lane 3 or lane 4 check.
+- The sample draft also carries rule catches, and they sit in the margin too. The placement check looks at `.sidenote:not(.sidenote--catch)`, the note's own entry, and expects it within 6 px of its passage.

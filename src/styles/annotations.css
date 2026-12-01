@@ -67,11 +67,12 @@
   outline-offset: -1px;
 }
 
-/* Sidenotes: in a wide margin each note sits beside its passage in full,
-   tied to it by a hairline (MarginIndicators stacks them). Narrow margins
-   keep the dots. */
+/* Margin entries: in a wide margin each note and each rule catch sits beside
+   its passage (MarginIndicators places them by priority and folds what does
+   not fit into a "+N more" chip). Narrow margins keep the dots. */
 .sidenote,
-.sidenote-links {
+.sidenote-links,
+.margin-fold {
   display: none;
 }
 
@@ -102,9 +103,12 @@
     display: block;
     position: absolute;
     left: 28px;
-    width: min(240px, calc(100% - 56px));
-    padding: 0;
+    box-sizing: border-box;
+    width: min(252px, calc(100% - 50px));
+    margin-left: -6px;
+    padding: 2px 6px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     text-align: left;
     font-family: var(--font-sans);
@@ -112,27 +116,60 @@
     line-height: 1.5;
     color: var(--color-text-secondary);
     cursor: pointer;
-    animation: mi-fade-in 260ms var(--ease-entrance) both;
     transition: color var(--duration-fast) var(--ease-micro), opacity var(--duration-fast) var(--ease-micro);
   }
 
-  .sidenote:hover {
+  /* A long entry stops at three lines and opens in full over what is below it. */
+  .sidenote:hover,
+  .sidenote:focus-visible {
+    z-index: 2;
+    background: var(--color-page);
+    box-shadow: 0 0 0 1px var(--color-border);
+    color: var(--color-text-primary);
+  }
+
+  /* The tint sits over an opaque page, so an opened note never shows the entries beneath it. */
+  .sidenote[data-lit] {
+    background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--color-page);
     color: var(--color-text-primary);
   }
 
   .sidenote:focus-visible {
     outline: 2px solid var(--color-text-secondary);
-    outline-offset: 2px;
-    border-radius: var(--radius-xs);
+    outline-offset: 0;
   }
 
+  .sidenote:hover .sidenote-text,
+  .sidenote:focus-visible .sidenote-text {
+    -webkit-line-clamp: none;
+  }
 
   .sidenote-text {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 5;
+    -webkit-line-clamp: 3;
     overflow: hidden;
     white-space: pre-line;
+  }
+
+  .sidenote--catch .sidenote-rule {
+    font-weight: 600;
+  }
+
+  .sidenote--catch[data-kind="must-fix"] .sidenote-rule {
+    color: var(--color-danger-text);
+  }
+
+  .sidenote--catch[data-kind="should-fix"] .sidenote-rule {
+    color: color-mix(in srgb, var(--color-warning) 55%, var(--color-text-primary));
+  }
+
+  .sidenote--catch[data-kind="nice-to-fix"] .sidenote-rule {
+    color: var(--color-text-secondary);
+  }
+
+  .sidenote-fix {
+    color: var(--color-text-tertiary);
   }
 
   .sidenote-count {
@@ -141,6 +178,32 @@
     font-size: var(--text-xs);
     letter-spacing: 0.02em;
     color: var(--color-text-tertiary);
+  }
+
+  .margin-fold {
+    display: block;
+    position: absolute;
+    left: 22px;
+    height: 22px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--color-surface-subtle);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    line-height: 22px;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .margin-fold:hover {
+    background: var(--hover-bg);
+    color: var(--color-text-primary);
+  }
+
+  .margin-fold:focus-visible {
+    outline: 2px solid var(--color-text-secondary);
+    outline-offset: 2px;
   }
 }
 
@@ -536,26 +599,32 @@
   }
 }
 
-/* Resurfaced writing rules: a hand-drawn squiggle in the rule's colour
-   (shapes in mark-shapes.css), so a catch reads as your pen, not a link or a
-   spellcheck. One squiggle per wrapped line. */
-@property --rv-draw {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 1;
-}
-
+/* Resurfaced writing rules: an underline in the rule's severity colour.
+   Must-fix is stronger, should-fix and nice-to-fix are softer. Nothing
+   animates when a catch appears. */
 .rule-violation {
   --rv-color: var(--color-warning);
-  background-image: var(--rv-squiggle);
-  background-repeat: no-repeat;
-  background-position: 0 100%;
-  background-size: calc(var(--rv-draw, 1) * 1200px) 6px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  padding-bottom: 3px;
+  --rv-line: var(--rv-color);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: var(--rv-line);
+  text-decoration-skip-ink: none;
+  text-underline-offset: 5px;
   cursor: pointer;
   transition: background-color 120ms var(--ease-micro);
+}
+
+/* The solid colour above is the fallback for WebViews without color-mix(). */
+@supports (color: color-mix(in srgb, red 50%, transparent)) {
+  .rule-violation {
+    --rv-line: color-mix(in srgb, var(--rv-color) 75%, transparent);
+  }
+  .rule-violation--must-fix {
+    --rv-line: var(--rv-color);
+  }
+  .rule-violation--nice-to-fix {
+    --rv-line: color-mix(in srgb, var(--rv-color) 65%, transparent);
+  }
 }
 
 .rule-violation--must-fix {
@@ -570,21 +639,8 @@
   --rv-color: var(--color-text-tertiary);
 }
 
-/* A rule that was just made: the squiggle draws in under each match, in
-   reading order (--rv-d staggers them), so the payoff is visible. */
-.rule-violation--fresh {
-  --rv-draw: 0;
-  animation: rv-draw 420ms var(--ease-entrance) var(--rv-d, 0ms) forwards;
-}
-
-@keyframes rv-draw {
-  to { --rv-draw: 1; }
-}
-
 /* "Caught N more" scrolled here: a brief wash that settles to the underline. */
 .rule-violation[data-flash] {
-  /* The flash replaces any draw-in still running; keep the squiggle drawn. */
-  --rv-draw: 1;
   animation: rv-flash 1500ms var(--ease-entrance) forwards;
 }
 
@@ -594,10 +650,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .rule-violation--fresh {
-    animation: none;
-    --rv-draw: 1;
-  }
   .rule-violation[data-flash] {
     animation: none;
   }
@@ -651,6 +703,7 @@
 }
 
 .rule-violation:hover,
+.rule-violation[data-lit],
 .rule-violation[data-open] {
   background-color: color-mix(in srgb, var(--rv-color) 10%, transparent);
 }
@@ -1027,4 +1080,149 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .selection-toolbar { animation: none; }
+}
+
+/* Margin mode (All / Notes / Off) in the reader chrome. */
+.margin-mode {
+  display: inline-flex;
+  flex-shrink: 0;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  font-family: var(--font-sans);
+}
+
+.margin-mode-option {
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-micro), color var(--duration-fast) var(--ease-micro);
+}
+
+.margin-mode-option:hover {
+  color: var(--color-text-primary);
+}
+
+.margin-mode-option[aria-checked="true"] {
+  background-color: var(--hover-bg);
+  color: var(--color-text-primary);
+}
+
+.margin-mode-option:focus-visible {
+  outline: 2px solid var(--color-text-secondary);
+  outline-offset: 1px;
+}
+
+/* With the margin off, underlines stay but go quiet; text never moves. */
+:root[data-margin-mode="off"] .rule-violation {
+  text-decoration-color: color-mix(in srgb, var(--rv-color) 30%, transparent);
+}
+
+/* The catch the keyboard has stepped to: a ring on the passage and on its entry. */
+.rule-violation[data-focus] {
+  background-color: color-mix(in srgb, var(--rv-color) 10%, transparent);
+  outline: 2px solid var(--color-text-secondary);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+@container margin (min-width: 260px) {
+  .sidenote[data-focused] {
+    z-index: 2;
+    background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--color-page);
+    color: var(--color-text-primary);
+    outline: 2px solid var(--color-text-secondary);
+    outline-offset: 0;
+  }
+}
+
+/* Shortcut sheet (⌘/) */
+.shortcut-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-overlay);
+}
+
+.shortcut-sheet {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 64px);
+  overflow-y: auto;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background-color: var(--color-page);
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+}
+
+.shortcut-sheet:focus {
+  outline: none;
+}
+
+.shortcut-sheet-title {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: 600;
+}
+
+.shortcut-sheet-note {
+  margin: 4px 0 14px;
+  font-size: var(--text-sm);
+  color: var(--color-text-tertiary);
+}
+
+.shortcut-sheet-group + .shortcut-sheet-group {
+  margin-top: 14px;
+}
+
+.shortcut-sheet-heading {
+  margin: 0 0 4px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-tertiary);
+}
+
+.shortcut-sheet-list {
+  margin: 0;
+}
+
+.shortcut-sheet-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0;
+  font-size: var(--text-sm);
+}
+
+.shortcut-sheet-row dt {
+  color: var(--color-text-secondary);
+}
+
+.shortcut-sheet-row dd {
+  margin: 0;
+  flex-shrink: 0;
+}
+
+.shortcut-sheet-row kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  color: var(--color-text-primary);
 }

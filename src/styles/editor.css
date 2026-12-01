@@ -59,35 +59,24 @@
   background: var(--color-selection);
 }
 
-/* Highlights: a felt-tip band with rounded, slightly uneven ends (shapes in
-   mark-shapes.css). Each wrapped line gets its own band. The 2px padding is
-   cancelled by an equal negative margin so highlighting never reflows text. */
-@property --hl-sweep {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 1;
-}
-
-@property --hl-cap {
-  syntax: "<number>";
-  inherits: false;
-  initial-value: 1;
-}
-
+/* Highlights: a flat band in the colour's token. Each wrapped line gets its
+   own band; the padding is cancelled by a negative margin so highlighting
+   never reflows text. Nothing animates when a mark appears. */
 .tiptap mark[data-color] {
   color: inherit;
-  background-color: transparent;
-  background-image: var(--hl-cap-l), var(--hl-cap-r), var(--hl-mid);
-  background-repeat: no-repeat;
-  background-position: left center, right center, 3px center;
-  /* Fallbacks cover WebKit before 16.4, which ignores @property. */
-  background-size: 7px 100%, calc(var(--hl-cap, 1) * 7px) 100%, calc(var(--hl-sweep, 1) * (100% - 6px)) 100%;
+  background-color: var(--hl, transparent);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  padding: 0.12em 2px;
+  padding: 0.08em 2px;
   margin: 0 -2px;
-  border-radius: 0;
+  border-radius: 3px;
 }
+
+.tiptap mark[data-color="yellow"] { --hl: var(--color-highlight-yellow); }
+.tiptap mark[data-color="green"] { --hl: var(--color-highlight-green); }
+.tiptap mark[data-color="blue"] { --hl: var(--color-highlight-blue); }
+.tiptap mark[data-color="pink"] { --hl: var(--color-highlight-pink); }
+.tiptap mark[data-color="orange"] { --hl: var(--color-highlight-orange); }
 
 /* Floating toolbar button states */
 .toolbar-btn {
@@ -165,27 +154,13 @@
   cursor: pointer;
 }
 
-/* Entrance: the marker paints left to right, then the right end lands.
-   Gated on data-fresh so ProseMirror re-renders don't replay it. */
-.tiptap mark[data-fresh] {
-  animation: highlight-sweep 360ms cubic-bezier(0.3, 0, 0.2, 1) 1;
-}
-
-@keyframes highlight-sweep {
-  0% { --hl-sweep: 0; --hl-cap: 0; }
-  85% { --hl-sweep: 1; --hl-cap: 0; }
-  100% { --hl-sweep: 1; --hl-cap: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tiptap mark[data-fresh] { animation: none; }
-}
-
-.tiptap mark[data-color]:hover {
+.tiptap mark[data-color]:hover,
+.tiptap mark[data-color][data-lit] {
   filter: brightness(0.95);
 }
 
-:root[data-theme="dark"] .tiptap mark[data-color]:hover {
+:root[data-theme="dark"] .tiptap mark[data-color]:hover,
+:root[data-theme="dark"] .tiptap mark[data-color][data-lit] {
   filter: brightness(1.15);
 }
 

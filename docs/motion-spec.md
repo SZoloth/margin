@@ -11,7 +11,7 @@ law: **the more often a gesture happens, the smaller its animation budget.**
 | Constant (per keystroke, per scroll frame, per render) | caret, scroll tracking, live hover | none | — |
 | Frequent (many times per session) | note save blur-bridge, dot hover, recolor | ≤ 150 ms | `--duration-fast`, `--ease-micro` |
 | Occasional (a few per session) | thread open/close, rule card open/close, peek | ≤ 250 ms | `--duration-normal`, `--ease-entrance` |
-| Rare (once per doc/session) | fan-in on doc open, highlight sweep, rule squiggle draw-in | ≤ 420 ms | `--ease-entrance` |
+| Rare (once per doc/session) | fan-in on doc open | ≤ 420 ms | `--ease-entrance` |
 
 ## Rules
 
@@ -24,10 +24,9 @@ law: **the more often a gesture happens, the smaller its animation budget.**
    entrance "for free" — an animation on the class plays exactly once on
    doc open. Never attach a mount animation to a node that remounts on
    ordinary transactions (it would flash while typing).
-4. **One-shot entrance beats persistent state change.** A highlight paints
-   left to right at creation (`fresh` attr, cleared by a follow-up
-   transaction) — then it is ambient. Recurring pulses on annotated text
-   violate data-ink.
+4. **Marks never animate.** Highlights and rule underlines appear
+   instantly: marking is the most frequent action, and the margin shows it
+   landed. Recurring pulses on annotated text violate data-ink.
 5. **Exits are cheap.** ~140 ms fade/shrink toward the anchor. A closing
    surface should leave attention where the reader's eye already was.
 6. **`prefers-reduced-motion` stills all of it.** The media query lives in
@@ -39,5 +38,3 @@ law: **the more often a gesture happens, the smaller its animation budget.**
   `rule-violation-popover` (entrance from hairline origin, 140 ms exit).
 - Save blur-bridge: `.thread-message--fresh` (140 ms blur+fade).
 - Doc-open fan-in: `.margin-indicator`, `.minimap-tick` mount animations.
-- Highlight creation sweep: `mark[data-fresh]` (`highlight-sweep`, 360 ms) in `editor.css`.
-- Rule squiggle draw-in: `.rule-violation--fresh` (`rv-draw`, 420 ms) in `annotations.css`.

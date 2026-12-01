@@ -70,21 +70,31 @@ export function RuleViolationPopover({
   // Occasional interaction → small exit animation budget (~150ms).
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestClose = () => {
-    if (closing) return;
+    // The timer ref, not `closing`, guards this: listeners can hold a stale `closing`.
+    if (closeTimer.current) return;
     setClosing(true);
-    closeTimer.current = setTimeout(onClose, 140);
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      onClose();
+    }, 140);
   };
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
   }, []);
   // A different match opened while the close animation was still running —
   // the same component instance receives new props, so reset the flag.
-  useEffect(() => setClosing(false), [from, to]);
+  useEffect(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
+    setClosing(false);
+  }, [from, to, rule.id]);
 
   // PM rebuilds decoration spans on routine selection/doc changes — the
   // clicked element is a snapshot. Track the match by its index among this
   // rule's violations and adopt the rebuilt span instead of closing.
   const [anchor, setAnchor] = useState<HTMLElement | null>(anchorEl);
+  // A different match opened in this instance: measure that one, not the last.
+  useEffect(() => setAnchor(anchorEl), [anchorEl]);
   const pmEl = anchor?.closest(".ProseMirror") ?? null;
   const matchIndexRef = useRef(0);
   useLayoutEffect(() => {
@@ -194,8 +204,12 @@ export function RuleViolationPopover({
       ref.current?.querySelector<HTMLElement>(".rule-violation-apply") ??
       ref.current?.querySelector<HTMLElement>(".thread-icon-btn");
     first?.focus({ preventScroll: true });
+    const card = ref.current;
     return () => {
-      if (previousFocusRef.current instanceof HTMLElement) {
+      // Give focus back only if the card still had it; a writer who went back to the text keeps typing there.
+      const active = document.activeElement;
+      const cardHadFocus = !active || active === document.body || !!card?.contains(active);
+      if (cardHadFocus && previousFocusRef.current instanceof HTMLElement) {
         previousFocusRef.current.focus({ preventScroll: true });
       }
     };
@@ -244,6 +258,8 @@ export function RuleViolationPopover({
       <div
         ref={ref}
         className={`thread-popover rule-violation-popover rule-violation-popover--mobile${closing ? " rule-violation-popover--closing" : ""}`}
+        // A card on its way out takes no more clicks or Enter presses.
+        inert={closing}
         role="dialog"
         aria-label={ariaLabel}
       >
@@ -340,6 +356,8 @@ export function RuleViolationPopover({
       <div
         ref={ref}
         className={`thread-popover rule-violation-popover${closing ? " rule-violation-popover--closing" : ""}`}
+        // A card on its way out takes no more clicks or Enter presses.
+        inert={closing}
         role="dialog"
         aria-label={ariaLabel}
         style={{
