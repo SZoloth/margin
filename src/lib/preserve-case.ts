@@ -4,12 +4,14 @@
  */
 export function preserveCase(matched: string, replacement: string): string {
   if (!matched || !replacement) return replacement;
-  if (matched.length > 1 && matched === matched.toUpperCase()) {
+  // All caps needs letters: "::" is not shouting.
+  if (matched.length > 1 && matched !== matched.toLowerCase() && matched === matched.toUpperCase()) {
     return replacement.toUpperCase();
   }
   const first = matched[0];
   if (first && first === first.toUpperCase() && first !== first.toLowerCase()) {
-    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
+    // Capitalize the first letter, past any padding or quote the replacement starts with.
+    return replacement.replace(/\p{L}/u, (c) => c.toUpperCase());
   }
   return replacement;
 }

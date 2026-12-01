@@ -248,7 +248,11 @@ export function replaceMatches(
   // A group of its own, closed on both sides: one Undo gives back the replacements, and neither the typing
   // before them nor the typing after joins that step.
   let tr = closeHistory(editor.state.tr);
-  for (const { m, next } of wanted.reverse()) tr = tr.insertText(next, m.from, m.to);
+  // Each replacement carries the marks of the text it replaces, never the caret's stored marks.
+  const doc = editor.state.doc;
+  for (const { m, next } of wanted.reverse()) {
+    tr = next ? tr.replaceWith(m.from, m.to, doc.type.schema.text(next, doc.nodeAt(m.from)?.marks ?? [])) : tr.delete(m.from, m.to);
+  }
   tr.setMeta("addToHistory", true);
   editor.view.dispatch(tr);
   editor.view.dispatch(closeHistory(editor.state.tr));

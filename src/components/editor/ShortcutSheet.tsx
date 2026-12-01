@@ -54,6 +54,14 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
       if (e.key === "Escape") {
         e.stopPropagation();
         onClose();
+      } else if ((e.metaKey || e.ctrlKey) && !(e.metaKey && e.code === "Slash")) {
+        // The sheet is modal: tab and window commands behind it wait until it closes. ⌘/ still closes it.
+        e.preventDefault();
+        e.stopPropagation();
+      } else if (e.key === "Tab") {
+        // Nothing in the sheet takes focus, so Tab stays on it instead of reaching the controls behind.
+        e.preventDefault();
+        ref.current?.focus({ preventScroll: true });
       }
     };
     window.addEventListener("keydown", onKey, true);
@@ -65,7 +73,7 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div className="shortcut-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} className="shortcut-sheet" role="dialog" aria-label="Keyboard shortcuts" tabIndex={-1}>
+      <div ref={ref} className="shortcut-sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabIndex={-1}>
         <h2 className="shortcut-sheet-title">Keyboard shortcuts</h2>
         <p className="shortcut-sheet-note">Every shortcut uses a modifier, so letters always type.</p>
         {GROUPS.map((group) => (

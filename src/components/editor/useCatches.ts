@@ -1,5 +1,6 @@
 import { useCallback, useEffect, type MutableRefObject } from "react";
 import type { Editor } from "@tiptap/core";
+import { TextSelection } from "@tiptap/pm/state";
 import type { MarginMode } from "@/lib/margin-mode";
 import { nextCatch, type CatchRange } from "@/lib/catch-navigation";
 import { preserveCase } from "@/lib/preserve-case";
@@ -46,6 +47,21 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
     ed.view.dispatch(tr);
   }, []);
 
+  /** Focus a catch and scroll its passage into view when it sits off screen. */
+  const focusAndReveal = useCallback(
+    (ed: Editor, target: CatchRange | null) => {
+      setFocus(ed, target);
+      const scroller = document.querySelector<HTMLElement>("[data-scroll-container]");
+      if (!target || !scroller) return;
+      const box = scroller.getBoundingClientRect();
+      const at = ed.view.coordsAtPos(target.from, 1);
+      if (at.top < box.top + 96 || at.bottom > box.bottom - 48) {
+        scroller.scrollTo({ top: scroller.scrollTop + (at.top - box.top) - box.height / 2, behavior: "auto" });
+      }
+    },
+    [setFocus],
+  );
+
   /** The card's "replace all" for one rule: every current match, in one undo step. */
   const applyRule = useCallback(
     (ruleId: string, replacement: string) => {
@@ -68,11 +84,18 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
         rescan(editor);
         return null;
       }
-      const before = editor.state.doc.content.size;
-      editor.chain().focus().insertContentAt({ from, to }, preserveCase(editor.state.doc.textBetween(from, to, "", ""), replacement)).run();
-      const end = to + (editor.state.doc.content.size - before);
+      // Plain text, like accept-all: a suggestion is words, not Markdown, and keeps the marks of the text it replaces.
+      const { doc } = editor.state;
+      const fixed = preserveCase(doc.textBetween(from, to, "", ""), replacement);
+      const tr = fixed
+        ? editor.state.tr.replaceWith(from, to, doc.type.schema.text(fixed, doc.nodeAt(from)?.marks ?? []))
+        : editor.state.tr.delete(from, to);
+      // The caret lands after the replacement, so the view and the next keystroke stay there.
+      tr.setSelection(TextSelection.create(tr.doc, from + fixed.length));
+      editor.view.dispatch(tr.scrollIntoView());
+      editor.view.focus();
       rescan(editor);
-      return end;
+      return from + fixed.length;
     },
     [editor, scan, rescan],
   );
@@ -95,18 +118,10 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
       if (marginMode !== "all") setMarginMode("all");
       const target = nextCatch(state.matches, state.focus, dir, editor.state.selection.head);
       if (!target) return false;
-      setFocus(editor, target);
-      const scroller = document.querySelector<HTMLElement>("[data-scroll-container]");
-      if (scroller) {
-        const box = scroller.getBoundingClientRect();
-        const at = editor.view.coordsAtPos(target.from, 1);
-        if (at.top < box.top + 96 || at.bottom > box.bottom - 48) {
-          scroller.scrollTo({ top: scroller.scrollTop + (at.top - box.top) - box.height / 2, behavior: "auto" });
-        }
-      }
+      focusAndReveal(editor, target);
       return true;
     },
-    [editor, marginMode, setMarginMode, setFocus],
+    [editor, marginMode, setMarginMode, focusAndReveal],
   );
 
   const acceptFocused = useCallback((): boolean => {
@@ -120,8 +135,8 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
       return true;
     }
     // Two rules can flag one passage: take the first with a replacement. Advice-only catches leave ⌘⏎ to the editor.
-    const match = here.find((m) => !isTellRuleId(m.ruleId) && m.suggestion?.trim());
-    const replacement = match?.suggestion?.trim();
+    const match = here.find((m) => !isTellRuleId(m.ruleId) && m.suggestion);
+    const replacement = match?.suggestion;
     if (!match || !replacement) return false;
     const after = applyFix(match.from, match.to, match.ruleId, replacement);
     if (after === null) {
@@ -130,14 +145,14 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
     }
     // On to the next catch after the replacement, or back to the first.
     const rest = [...(getRuleScanState(editor.state)?.matches ?? [])].sort((a, b) => a.from - b.from);
-    setFocus(editor, rest.find((m) => m.from >= after) ?? rest.find((m) => m.to <= match.from) ?? null);
+    focusAndReveal(editor, rest.find((m) => m.from >= after) ?? rest.find((m) => m.to <= match.from) ?? null);
     return true;
-  }, [editor, scan, rescan, applyFix, setFocus]);
+  }, [editor, scan, rescan, applyFix, setFocus, focusAndReveal]);
 
   const acceptAll = useCallback((): boolean => {
     if (!editor || editor.isDestroyed || !editor.isEditable) return false;
     const replaced = replaceMatches(editor, scan, (m, current) => {
-      const replacement = m.suggestion?.trim();
+      const replacement = m.suggestion;
       return !replacement || isTellRuleId(m.ruleId) ? null : preserveCase(current, replacement);
     });
     if (replaced === 0) return false;

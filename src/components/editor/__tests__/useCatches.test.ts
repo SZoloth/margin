@@ -69,7 +69,7 @@ describe("useCatches", () => {
     expect(getRuleScanState(ed.state)!.focus).toEqual({ from: focus.from, to: focus.to });
   });
 
-  it("moves to the next catch after a replacement that parses as formatting", () => {
+  it("inserts a suggestion as plain text, and moves on to the next catch", () => {
     const { ed, catches } = setup("<p>Use leverage leverage.</p>", [rule({ exampleAfter: "**use**" })]);
     catches.step(1);
     expect(catches.acceptFocused()).toBe(true);
@@ -119,5 +119,36 @@ describe("useCatches", () => {
     catches.step(1);
     ed.view.dispatch(setRuleScanMatches(ed.state.tr, getRuleScanState(ed.state)!.matches.slice(1)));
     expect(getRuleScanState(ed.state)!.focus).toBeNull();
+  });
+
+  it("accept-all keeps each replacement's own formatting, whatever the caret carries", () => {
+    const { ed, catches } = setup("<p><strong>leverage</strong> and leverage</p>", [rule()]);
+    ed.commands.setTextSelection(3);
+    ed.commands.toggleItalic();
+    expect(catches.acceptAll()).toBe(true);
+    expect(ed.getHTML()).toBe("<p><strong>use</strong> and use</p>");
+  });
+
+  it("keeps the whitespace a replacement was written with", () => {
+    const { ed, catches } = setup("<p>foo::bar</p>", [rule({ ruleText: "::", detectionPattern: "::", exampleAfter: " - " })]);
+    expect(catches.acceptAll()).toBe(true);
+    expect(ed.state.doc.textContent).toBe("foo - bar");
+  });
+
+  it("accepts a whitespace or indented suggestion as the same text from both paths", () => {
+    const space = rule({ ruleText: "::", detectionPattern: "::", exampleAfter: "    x" });
+    const one = setup("<p>foo::bar</p>", [space]);
+    one.catches.step(1);
+    one.catches.acceptFocused();
+    expect(one.ed.state.doc.childCount).toBe(1);
+    expect(one.ed.state.doc.textContent).toBe("foo    xbar");
+  });
+
+  it("leaves the caret after the replacement", () => {
+    const { ed, catches } = setup("<p>we leverage it</p><p>elsewhere</p>", [rule()]);
+    catches.step(1);
+    ed.commands.setTextSelection(ed.state.doc.content.size - 2);
+    catches.acceptFocused();
+    expect(ed.state.doc.textBetween(ed.state.selection.from - 3, ed.state.selection.from)).toBe("use");
   });
 });

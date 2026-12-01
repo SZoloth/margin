@@ -18,4 +18,9 @@ describe("preserveCase", () => {
   it("does not shout for a single capital letter", () => {
     expect(preserveCase("I", "we")).toBe("We");
   });
+
+  it("capitalizes the first letter past a replacement's leading space", () => {
+    expect(preserveCase("Leverage", " use")).toBe(" Use");
+    expect(preserveCase("Leverage", " “use”")).toBe(" “Use”");
+  });
 });
