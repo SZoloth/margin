@@ -128,8 +128,9 @@
     color: var(--color-text-primary);
   }
 
+  /* The tint sits over an opaque page, so an opened note never shows the entries beneath it. */
   .sidenote[data-lit] {
-    background: var(--hover-bg);
+    background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--color-page);
     color: var(--color-text-primary);
   }
 
@@ -1135,7 +1136,7 @@
 @container margin (min-width: 260px) {
   .sidenote[data-focused] {
     z-index: 2;
-    background: var(--hover-bg);
+    background: linear-gradient(var(--hover-bg), var(--hover-bg)), var(--color-page);
     color: var(--color-text-primary);
     outline: 2px solid var(--color-text-secondary);
     outline-offset: 0;

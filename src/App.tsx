@@ -17,6 +17,7 @@ import { RuleViolationPopover } from "@/components/editor/RuleViolationPopover";
 import {
   setRuleScanFlash,
   setRuleScanMatches,
+  getRuleScanState,
   setRuleScanOpen,
 } from "@/components/editor/extensions/rule-scan";
 import { scanDocForMatches, tellAsWritingRule, isTellRuleId } from "@/components/editor/extensions/tells-scan";
@@ -1011,6 +1012,21 @@ export default function App() {
         return;
       }
       const rule = writingRulesRef.current.find((r) => r.id === ruleId) ?? tellAsWritingRule(ruleId);
+      // Count from the live text: the cached matches lag typing by the scan's debounce, and "All N" must say what it will replace.
+      const ed = editorRef.current;
+      let liveRanges = allRanges;
+      if (ed && !ed.isDestroyed) {
+        const fresh = scanDocForMatches(ed.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current });
+        // An underline that outlived its catch (the text changed before the rescan) opens nothing: refresh the marks instead.
+        if (!fresh.some((m) => m.ruleId === ruleId && m.from === from && m.to === to)) {
+          const tr = setRuleScanOpen(setRuleScanMatches(ed.state.tr, fresh), null);
+          tr.setMeta("addToHistory", false);
+          ed.view.dispatch(tr);
+          setRulePopover(null);
+          return;
+        }
+        liveRanges = fresh.filter((m) => m.ruleId === ruleId).map((m) => ({ from: m.from, to: m.to }));
+      }
       if (rule)
         setRulePopover({
           rule,
@@ -1018,13 +1034,37 @@ export default function App() {
           el: el ?? null,
           from,
           to,
-          allRanges: allRanges ?? [],
+          allRanges: liveRanges ?? [],
           matched,
         });
     };
     window.addEventListener("margin:rule-violation", onRuleViolation);
     return () => window.removeEventListener("margin:rule-violation", onRuleViolation);
   }, []);
+
+  const closeRuleCard = useCallback(() => {
+    const ed = editorRef.current;
+    if (ed && !ed.isDestroyed && getRuleScanState(ed.state)?.open) {
+      const tr = setRuleScanOpen(ed.state.tr, null);
+      tr.setMeta("addToHistory", false);
+      ed.view.dispatch(tr);
+    }
+    setRulePopover(null);
+  }, []);
+
+  // Any edit closes the card, so its anchor, its "N of M" and Replace never point at a catch that moved.
+  useEffect(() => {
+    const ed = editor;
+    if (!ed || !rulePopover) return;
+    // "transaction", not "update": a file reload replaces the content without an update event.
+    const onTransaction = ({ transaction }: { transaction: { docChanged: boolean } }) => {
+      if (transaction.docChanged) closeRuleCard();
+    };
+    ed.on("transaction", onTransaction);
+    return () => {
+      ed.off("transaction", onTransaction);
+    };
+  }, [editor, rulePopover, closeRuleCard]);
 
   // A doc switch orphans the card — its anchor/ranges belong to the old doc.
   useEffect(() => setRulePopover(null), [doc.currentDoc?.id]);
@@ -2112,25 +2152,16 @@ export default function App() {
           matched={rulePopover.matched}
           allRanges={rulePopover.allRanges}
           // A tell's fix is advice ("cut it"), not replacement text.
-          onApply={isTellRuleId(rulePopover.rule.id) ? undefined : (from, to, replacement) => {
-            // Applies only if the flagged text still sits at the same range —
-            // otherwise the card's MutationObserver would close it anyway.
-            catches.applyFix(from, to, rulePopover.matched, replacement);
-            setRulePopover(null);
+          onApply={isTellRuleId(rulePopover.rule.id) ? undefined : (_from, _to, replacement) => {
+            // The card's catch is tracked through edits since it opened; a broken one changes nothing.
+            catches.applyOpen(rulePopover.rule.id, replacement);
+            closeRuleCard();
           }}
           onApplyAll={isTellRuleId(rulePopover.rule.id) ? undefined : (replacement) => {
             catches.applyRule(rulePopover.rule.id, replacement);
-            setRulePopover(null);
+            closeRuleCard();
           }}
-          onClose={() => {
-            const ed = editorRef.current;
-            if (ed && !ed.isDestroyed) {
-              const tr = setRuleScanOpen(ed.state.tr, null);
-              tr.setMeta("addToHistory", false);
-              ed.view.dispatch(tr);
-            }
-            setRulePopover(null);
-          }}
+          onClose={closeRuleCard}
         />
       )}
 

@@ -377,17 +377,29 @@ export const RuleScan = Extension.create({
                 lit: "lit" in meta ? (meta.lit ?? null) : old.lit,
                 focus: "focus" in meta ? (meta.focus ?? null) : old.focus,
               };
+              // A rescan that drops a catch takes the keyboard's focus and the open card's mark with it.
+              const held = (r: Range | null) => (r && next.matches.some((m) => m.from === r.from && m.to === r.to) ? r : null);
+              next.focus = held(next.focus);
+              if (meta.matches !== undefined) next.open = held(next.open);
               return { ...next, set: buildDecorations(newState, next.matches, next) };
             }
             if (!tr.docChanged) return old;
             const mapRange = (r: Range | null) =>
               r ? { from: tr.mapping.map(r.from), to: tr.mapping.map(r.to) } : null;
+            const matches = mapMatches(old.matches, tr);
+            // The open card's catch and the keyboard's catch map like a match does, and let go once no live match sits there.
+            const mapLive = (r: Range | null): Range | null => {
+              if (!r) return null;
+              const from = tr.mapping.map(r.from, 1);
+              const to = tr.mapping.map(r.to, -1);
+              return matches.some((m) => m.from === from && m.to === to) ? { from, to } : null;
+            };
             const next = {
-              matches: mapMatches(old.matches, tr),
-              open: mapRange(old.open),
+              matches,
+              open: mapLive(old.open),
               flash: mapRange(old.flash),
               lit: mapRange(old.lit),
-              focus: mapRange(old.focus),
+              focus: mapLive(old.focus),
             };
             // Underlines follow the validated matches, so a retyped match loses its underline with its entry.
             return { ...next, set: buildDecorations(newState, next.matches, next) };

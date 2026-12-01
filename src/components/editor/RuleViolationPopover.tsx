@@ -70,9 +70,13 @@ export function RuleViolationPopover({
   // Occasional interaction → small exit animation budget (~150ms).
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const requestClose = () => {
-    if (closing) return;
+    // The timer ref, not `closing`, guards this: listeners can hold a stale `closing`.
+    if (closeTimer.current) return;
     setClosing(true);
-    closeTimer.current = setTimeout(onClose, 140);
+    closeTimer.current = setTimeout(() => {
+      closeTimer.current = null;
+      onClose();
+    }, 140);
   };
   useEffect(() => () => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
@@ -81,6 +85,7 @@ export function RuleViolationPopover({
   // the same component instance receives new props, so reset the flag.
   useEffect(() => {
     if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = null;
     setClosing(false);
   }, [from, to, rule.id]);
 
@@ -199,8 +204,12 @@ export function RuleViolationPopover({
       ref.current?.querySelector<HTMLElement>(".rule-violation-apply") ??
       ref.current?.querySelector<HTMLElement>(".thread-icon-btn");
     first?.focus({ preventScroll: true });
+    const card = ref.current;
     return () => {
-      if (previousFocusRef.current instanceof HTMLElement) {
+      // Give focus back only if the card still had it; a writer who went back to the text keeps typing there.
+      const active = document.activeElement;
+      const cardHadFocus = !active || active === document.body || !!card?.contains(active);
+      if (cardHadFocus && previousFocusRef.current instanceof HTMLElement) {
         previousFocusRef.current.focus({ preventScroll: true });
       }
     };
@@ -249,6 +258,8 @@ export function RuleViolationPopover({
       <div
         ref={ref}
         className={`thread-popover rule-violation-popover rule-violation-popover--mobile${closing ? " rule-violation-popover--closing" : ""}`}
+        // A card on its way out takes no more clicks or Enter presses.
+        inert={closing}
         role="dialog"
         aria-label={ariaLabel}
       >
@@ -345,6 +356,8 @@ export function RuleViolationPopover({
       <div
         ref={ref}
         className={`thread-popover rule-violation-popover${closing ? " rule-violation-popover--closing" : ""}`}
+        // A card on its way out takes no more clicks or Enter presses.
+        inert={closing}
         role="dialog"
         aria-label={ariaLabel}
         style={{

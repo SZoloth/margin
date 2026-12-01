@@ -7,6 +7,7 @@
 - ⌘' focuses a catch: `data-focus` on the underline, `data-focused` on its margin entry.
 - ⌘⏎ replaces the focused text and moves the focus on to the next catch.
 - ⌘⌥⏎ replaces every remaining catch that has a replacement.
+- Typing while a rule card is open closes the card and clears its open mark.
 - With the margin on Notes or Off, stepping switches it back to All, so a focused catch always has its entry.
 - Shortcuts do nothing inside an input, a textarea or the note composer, where ⌘⏎ keeps its own meaning.
 

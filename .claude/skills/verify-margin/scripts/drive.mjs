@@ -466,6 +466,30 @@ const journeys = {
     await page.waitForTimeout(300);
     const all = await text();
     if (all.includes("leverage")) throw new Error(`Cmd+Alt+Enter left a catch behind: ${all}`);
+
+    // Typing while a rule card is open closes it, so Replace can never land on a catch that moved.
+    await replaceDocument(page, "Card", ["We leverage the plan."]);
+    const entry = page.locator(".sidenote", { hasText: "leverage" }).first();
+    await entry.focus();
+    await page.keyboard.press("Enter");
+    const card = page.locator(".rule-violation-popover");
+    await card.waitFor();
+    // Put the caret back in the text without a click (a click outside the card closes it on its own).
+    await page.evaluate(() => {
+      const ed = document.querySelector(".ProseMirror");
+      ed.focus();
+      const sel = window.getSelection();
+      sel.selectAllChildren(ed.querySelector("p"));
+      sel.collapseToEnd();
+    });
+    await page.waitForTimeout(200);
+    if (!(await card.isVisible())) throw new Error("the card closed before any typing");
+    await page.keyboard.type("!");
+    await card.waitFor({ state: "detached" });
+    await page.keyboard.type("?");
+    const typed = await page.locator(".ProseMirror p").first().innerText();
+    if (!typed.endsWith("plan.!?")) throw new Error(`keystrokes after the card closed missed the text: ${typed}`);
+    if (await page.locator(".rule-violation[data-open]").count()) throw new Error("the open mark stayed after the card closed");
   },
 
   async "highlight-only"(ctx) {

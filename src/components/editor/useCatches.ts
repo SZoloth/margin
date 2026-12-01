@@ -56,17 +56,34 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
     [editor, scan, rescan],
   );
 
-  /** Replace flagged text if it still sits at [from, to). Returns the inserted length, or null if nothing changed. */
+  /**
+   * Replace [from, to) only if a fresh scan still flags it for this rule: the
+   * mapped matches lag a keystroke behind the debounced scan. Returns the
+   * document position where the replacement ends, or null if nothing changed.
+   */
   const applyFix = useCallback(
-    (from: number, to: number, matched: string, replacement: string): number | null => {
+    (from: number, to: number, ruleId: string, replacement: string): number | null => {
       if (!editor || editor.isDestroyed || !editor.isEditable) return null;
-      if (editor.state.doc.textBetween(from, to, "", "") !== matched) return null;
-      const fixed = preserveCase(matched, replacement);
-      editor.chain().focus().insertContentAt({ from, to }, fixed).run();
+      if (!scan(editor.state.doc).some((m) => m.ruleId === ruleId && m.from === from && m.to === to)) {
+        rescan(editor);
+        return null;
+      }
+      const before = editor.state.doc.content.size;
+      editor.chain().focus().insertContentAt({ from, to }, preserveCase(editor.state.doc.textBetween(from, to, "", ""), replacement)).run();
+      const end = to + (editor.state.doc.content.size - before);
       rescan(editor);
-      return fixed.length;
+      return end;
     },
-    [editor, rescan],
+    [editor, scan, rescan],
+  );
+
+  /** The card's Replace: its catch as edits since it opened have moved it, or nothing if they broke it. */
+  const applyOpen = useCallback(
+    (ruleId: string, replacement: string): void => {
+      const open = editor && !editor.isDestroyed ? getRuleScanState(editor.state)?.open : null;
+      if (open) applyFix(open.from, open.to, ruleId, replacement);
+    },
+    [editor, applyFix],
   );
 
   const step = useCallback(
@@ -94,25 +111,28 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
 
   const acceptFocused = useCallback((): boolean => {
     if (!editor || editor.isDestroyed || !editor.isEditable) return false;
-    const state = getRuleScanState(editor.state);
-    const focus = state?.focus;
-    // Two rules can flag one passage: take the first that has a replacement to offer.
-    const match = focus
-      ? state.matches.find(
-          (m) => m.from === focus.from && m.to === focus.to && !isTellRuleId(m.ruleId) && m.suggestion?.trim(),
-        )
-      : undefined;
+    const focus = getRuleScanState(editor.state)?.focus;
+    if (!focus) return false;
+    const here = scan(editor.state.doc).filter((m) => m.from === focus.from && m.to === focus.to);
+    // The focused catch went stale: refresh, and keep ⌘⏎ from turning into a line break.
+    if (here.length === 0) {
+      rescan(editor);
+      return true;
+    }
+    // Two rules can flag one passage: take the first with a replacement. Advice-only catches leave ⌘⏎ to the editor.
+    const match = here.find((m) => !isTellRuleId(m.ruleId) && m.suggestion?.trim());
     const replacement = match?.suggestion?.trim();
     if (!match || !replacement) return false;
-    const matched = editor.state.doc.textBetween(match.from, match.to, "", "");
-    const inserted = applyFix(match.from, match.to, matched, replacement);
-    if (inserted === null) return true;
+    const after = applyFix(match.from, match.to, match.ruleId, replacement);
+    if (after === null) {
+      setFocus(editor, null);
+      return true;
+    }
     // On to the next catch after the replacement, or back to the first.
     const rest = [...(getRuleScanState(editor.state)?.matches ?? [])].sort((a, b) => a.from - b.from);
-    const after = match.from + inserted;
     setFocus(editor, rest.find((m) => m.from >= after) ?? rest.find((m) => m.to <= match.from) ?? null);
     return true;
-  }, [editor, applyFix, setFocus]);
+  }, [editor, scan, rescan, applyFix, setFocus]);
 
   const acceptAll = useCallback((): boolean => {
     if (!editor || editor.isDestroyed || !editor.isEditable) return false;
@@ -137,5 +157,5 @@ export function useCatches({ editor, rulesRef, aiTellsRef, marginMode, setMargin
     return () => dom.removeEventListener("mousedown", release);
   }, [editor, setFocus]);
 
-  return { applyFix, applyRule, step, acceptFocused, acceptAll };
+  return { applyOpen, applyRule, step, acceptFocused, acceptAll };
 }
