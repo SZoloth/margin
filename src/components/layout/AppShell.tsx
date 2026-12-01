@@ -38,6 +38,8 @@ interface AppShellProps {
   marginIndicators?: React.ReactNode;
   /** Pinned to the right end of the chrome tab row (e.g. reader dials). */
   readerControls?: React.ReactNode;
+  /** Keep the chrome bar open, e.g. while external edits wait for review. */
+  pinChrome?: boolean;
 }
 
 export function AppShell({
@@ -64,6 +66,7 @@ export function AppShell({
   tocElement,
   marginIndicators,
   readerControls,
+  pinChrome = false,
 }: AppShellProps) {
   const chrome = useChrome();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -166,7 +169,7 @@ export function AppShell({
 
       {/* Auto-collapsing chrome bar — overlays the reader, no reflow */}
       <ChromeBar
-        isVisible={chrome.chromeVisible}
+        isVisible={chrome.chromeVisible || pinChrome}
         tabs={tabs}
         activeTabId={activeTabId}
         onSelectTab={onSelectTab}

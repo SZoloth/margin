@@ -1914,7 +1914,20 @@ export default function App() {
           />
         ) : undefined
       }
+      pinChrome={diffReview.mode !== "idle"}
       readerControls={
+        diffReview.mode !== "idle" ? (
+          <DiffBanner
+            changeCount={diffReview.changes.length}
+            pendingCount={diffReview.pendingCount}
+            updatedAt={diffReview.updatedAt}
+            onAcceptAll={diffReview.acceptAll}
+            onReview={diffReview.startReview}
+            onDismiss={diffReview.dismiss}
+            onRevertAll={diffReview.revertAll}
+            isReviewing={diffReview.mode === "reviewing"}
+          />
+        ) : (
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {doc.content.trim() && (
             <button
@@ -1944,6 +1957,7 @@ export default function App() {
           )}
           <ReaderControls settings={settings} setSetting={setSetting} />
         </div>
+        )
       }
       marginIndicators={
         editor && annotations.isLoaded ? (
@@ -1973,18 +1987,6 @@ export default function App() {
         ) : undefined
       }
     >
-      {diffReview.mode !== "idle" && (
-        <DiffBanner
-          changeCount={diffReview.changes.length}
-          pendingCount={diffReview.pendingCount}
-          updatedAt={diffReview.updatedAt}
-          onAcceptAll={diffReview.acceptAll}
-          onReview={diffReview.startReview}
-          onDismiss={diffReview.dismiss}
-          onRevertAll={diffReview.revertAll}
-          isReviewing={diffReview.mode === "reviewing"}
-        />
-      )}
 
       <Suspense fallback={<div className="reader-content" style={{ opacity: 0.3 }} />}>
         <Reader
