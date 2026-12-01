@@ -388,13 +388,16 @@ export function HighlightThread({
     : Math.min(liveRect.right + 12, window.innerWidth - popoverWidth - 8);
   const top = Math.max(8, Math.min(liveRect.top, window.innerHeight - popoverH - 8));
   const popoverLeft = Math.max(8, left);
-  const connectorWidth = popoverLeft - liveRect.right;
+  // In the margin lane the hairline starts at the text column's edge: run
+  // from the mark itself it sat under the rest of the line and read as an
+  // underline. The rest of the text dims while a thread is open, so the
+  // passage stays obvious.
+  const lineStart = laneFits && laneX !== null ? Math.max(liveRect.right + 4, laneX - 16) : liveRect.right;
+  const connectorWidth = popoverLeft - lineStart;
 
-  // The hairline runs through the inter-line leading just below the mark —
-  // guaranteed whitespace, so it never underlines text it doesn't annotate.
   // When the card is clamped away from the mark's line, a vertical segment
   // bridges the gap down to (or up from) the card's bottom edge.
-  const lineY = liveRect.bottom + 3;
+  const lineY = laneFits ? liveRect.top + liveRect.height / 2 : liveRect.bottom + 3;
   const cardTop = top;
   const cardBottom = top + popoverH;
   const lineHitsCard = lineY >= cardTop && lineY <= cardBottom;
@@ -408,7 +411,7 @@ export function HighlightThread({
           className="thread-anchor-line"
           style={{
             top: lineY,
-            left: liveRect.right,
+            left: lineStart,
             width: connectorWidth,
             background: `color-mix(in srgb, var(--color-highlight-${highlight.color}) 55%, var(--color-text-primary))`,
             opacity: isVisible ? 1 : 0,

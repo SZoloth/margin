@@ -51,7 +51,7 @@ export function SelectionToolbar({
 }: SelectionToolbarProps) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [copied, setCopied] = useState(false);
-  const [pos, setPos] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; below: boolean; tailX: number } | null>(null);
   const barRef = useRef<HTMLDivElement>(null);
   const timerRef = useRef(0);
   const pointerDownRef = useRef(false);
@@ -187,7 +187,9 @@ export function SelectionToolbar({
     const left = Math.max(GAP, Math.min(shown.centerX - width / 2, vw - width - GAP));
     const below = shown.top - height - GAP < 48;
     const top = below ? shown.bottom + GAP : shown.top - height - GAP;
-    setPos({ left, top, below });
+    // The tail points at the selection even when the pill is clamped to an edge.
+    const tailX = Math.max(16, Math.min(shown.centerX - left, width - 16));
+    setPos({ left, top, below, tailX });
   }, [shown, copied]);
 
   if (!shown || suppressed) return null;
@@ -223,6 +225,7 @@ export function SelectionToolbar({
         left: pos?.left ?? -9999,
         top: pos?.top ?? -9999,
         visibility: pos ? "visible" : "hidden",
+        ["--tail-x" as string]: pos ? `${pos.tailX}px` : "50%",
       }}
       // Keep the editor's focus and selection, so ⌘C and typing still work.
       onMouseDown={(e) => e.preventDefault()}
@@ -239,11 +242,10 @@ export function SelectionToolbar({
           {showNever && (
             <button
               type="button"
-              className="selection-toolbar-btn"
+              className="selection-toolbar-btn selection-toolbar-btn--never"
               onClick={run(onNeverWrite)}
               title="Make this phrase a Hard rule: Margin underlines it everywhere, and the Writing guard stops Claude writing it"
             >
-              <span className="selection-toolbar-never" aria-hidden="true" />
               Never write this
             </button>
           )}

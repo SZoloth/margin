@@ -59,7 +59,7 @@ export function SettingsPage({
               >
                 <span aria-hidden="true">&larr;</span> Writing rules
               </button>
-              <h2 className="mt-6 text-[length:var(--text-2xl)] font-light text-[var(--color-text-primary)]">
+              <h2 className="mt-6 font-[family-name:var(--font-serif)] text-[length:var(--text-2xl)] font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
                 Test your rules against Claude
               </h2>
               <p className="mt-2 max-w-[560px] text-[length:var(--text-sm)] text-[var(--color-text-secondary)]">
@@ -73,7 +73,7 @@ export function SettingsPage({
           // Same column and title as Writing rules, so every page reads as
           // one app: the section's own name, left-aligned.
           <div className="max-w-[640px] px-8 pt-12 pb-16">
-            <h2 className="mb-8 text-[length:var(--text-2xl)] font-light text-[var(--color-text-primary)]">
+            <h2 className="mb-8 font-[family-name:var(--font-serif)] text-[length:var(--text-2xl)] font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
               {SECTIONS.find((s) => s.id === (activeSection === "writing" ? "reading" : activeSection))?.label}
             </h2>
 

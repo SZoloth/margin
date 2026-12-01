@@ -244,9 +244,6 @@ export function AppShell({
               >
                 Open a file with ⌘O to start reading.
               </p>
-              <div style={{ marginTop: 12 }}>
-                <kbd style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", padding: "1px 5px", borderRadius: 4, border: "1px solid var(--color-border)", backgroundColor: "var(--hover-bg)" }}>⌘O</kbd>
-              </div>
             </div>
           </div>
         )}

@@ -163,6 +163,7 @@
 .margin-column {
   position: relative;
   min-width: 0;
+  container: margin / inline-size;
 }
 
 /* Mid-width (769–1024px): content top padding drops to 2.5rem */

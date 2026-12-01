@@ -1972,6 +1972,7 @@ export default function App() {
                 setAutoFocusNew(true);
               }}
               activeHighlightId={focusHighlightId}
+              layoutKey={`${settings.fontFamily}|${settings.fontSize}|${settings.lineSpacing}|${settings.readerWidth}`}
             />
             <MinimapRail
               editor={editor}
@@ -2034,6 +2035,13 @@ export default function App() {
             setDiffControlState(null);
           }}
         />
+      )}
+
+      {/* An open thread keeps its passage lit and lets the rest recede. */}
+      {focusHighlightId &&
+        /^[\w-]+$/.test(focusHighlightId) &&
+        editor?.view.dom.querySelector(`mark[data-highlight-id="${focusHighlightId}"]`) && (
+        <style>{`.tiptap > :not(:has(mark[data-highlight-id="${focusHighlightId}"])) { opacity: 0.38; }`}</style>
       )}
 
       {highlightThread.isMounted && lastHighlightRef.current && (() => {
