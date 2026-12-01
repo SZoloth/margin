@@ -131,6 +131,34 @@ const journeys = {
     ctx.expectCall("create_highlight");
     ctx.expectCall("update_highlight", (a) => JSON.stringify(a).includes("green"));
     ctx.expectCall("create_margin_note", (a) => JSON.stringify(a).includes("Say what the insight is."));
+
+    // Closing the card leaves the note in the margin, level with its passage
+    // (ADR-013), when the window leaves room for it.
+    await ctx.page.keyboard.press("Escape");
+    await ctx.page.waitForTimeout(500);
+    const placement = await ctx.page.evaluate(() => {
+      const mark = document.querySelector("mark[data-highlight-id]");
+      const column = document.querySelector(".margin-column");
+      const note = document.querySelector(".sidenote");
+      const dot = document.querySelector(".margin-indicator");
+      return {
+        mark: mark ? mark.getBoundingClientRect().top : null,
+        wide: column ? column.getBoundingClientRect().width >= 260 : false,
+        note: note && note.offsetParent !== null ? { top: note.getBoundingClientRect().top, text: note.textContent } : null,
+        dotShown: !!dot && dot.offsetParent !== null,
+      };
+    });
+    await ctx.shot("sidenote");
+    if (placement.mark === null) throw new Error("no saved highlight on the page");
+    if (placement.wide) {
+      if (!placement.note) throw new Error("wide margin but no sidenote shown");
+      if (!placement.note.text?.includes("Say what the insight is.")) throw new Error(`sidenote shows "${placement.note.text}"`);
+      if (Math.abs(placement.note.top - placement.mark) > 6) {
+        throw new Error(`sidenote sits ${Math.round(placement.note.top - placement.mark)}px from its passage`);
+      }
+    } else if (!placement.dotShown) {
+      throw new Error("narrow margin but no note dot shown");
+    }
   },
 
   async "select-and-copy"(ctx) {

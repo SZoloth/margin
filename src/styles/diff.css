@@ -39,24 +39,25 @@
   padding: 0 2px;
 }
 
-/* Banner strip below title bar */
+/* Review actions for an external edit. Rendered in the chrome tab row,
+   which stays pinned open while edits wait, so nothing covers them. */
 .diff-banner {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 24px;
+  height: 28px;
   font-size: var(--text-sm);
   font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   color: var(--color-text-secondary);
-  background-color: var(--color-sidebar);
-  border-bottom: 1px solid var(--color-border);
+  white-space: nowrap;
 }
 
 .diff-banner__accent {
-  width: 3px;
-  height: 20px;
+  width: 6px;
+  height: 6px;
   flex-shrink: 0;
-  border-radius: 1px;
+  border-radius: var(--radius-pill);
   background-color: var(--color-accent);
 }
 
@@ -72,12 +73,14 @@
 .diff-banner__actions {
   display: flex;
   align-items: center;
-  gap: 16px;
-  margin-left: auto;
+  gap: 4px;
+  margin-left: 4px;
 }
 
 .diff-banner__btn {
-  padding: 0;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
   font-size: var(--text-sm);
   font-weight: 500;
   font-family: var(--font-sans);
@@ -89,7 +92,7 @@
 }
 
 .diff-banner__btn:hover {
-  opacity: 0.7;
+  background-color: var(--hover-bg);
 }
 
 .diff-banner__btn:focus-visible {
@@ -104,7 +107,7 @@
 }
 
 .diff-banner__btn:disabled:hover {
-  opacity: 0.35;
+  background: none;
 }
 
 .diff-banner__btn--accent {
@@ -112,8 +115,13 @@
 }
 
 .diff-banner__btn--primary {
-  color: var(--color-text-primary);
-  font-weight: 500;
+  color: var(--color-page);
+  background-color: var(--color-text-primary);
+}
+
+.diff-banner__btn--primary:hover {
+  background-color: var(--color-text-primary);
+  opacity: 0.85;
 }
 
 .diff-banner__btn--revert {
@@ -125,13 +133,9 @@
   align-items: center;
   justify-content: center;
   color: var(--color-text-primary);
-  opacity: 0.35;
-  padding: 6px;
-  border-radius: var(--radius-sm);
-}
-
-.diff-banner__btn--icon:hover {
-  opacity: 0.7;
+  width: 28px;
+  padding: 0;
+  color: var(--color-text-secondary);
 }
 
 /* Floating navigation chip */

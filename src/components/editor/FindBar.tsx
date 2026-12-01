@@ -13,9 +13,11 @@ interface FindBarProps {
   editor: Editor | null;
   isOpen: boolean;
   onClose: () => void;
+  /** Distance from the window top; clears the chrome bar when it is pinned. */
+  top?: number;
 }
 
-export function FindBar({ editor, isOpen, onClose }: FindBarProps) {
+export function FindBar({ editor, isOpen, onClose, top = 16 }: FindBarProps) {
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const presence = useAnimatedPresence(isOpen, 150);
@@ -119,7 +121,7 @@ export function FindBar({ editor, isOpen, onClose }: FindBarProps) {
     <div
       style={{
         position: "fixed",
-        top: 16,
+        top,
         right: 16,
         width: 260,
         zIndex: 40,

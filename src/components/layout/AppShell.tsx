@@ -38,7 +38,12 @@ interface AppShellProps {
   marginIndicators?: React.ReactNode;
   /** Pinned to the right end of the chrome tab row (e.g. reader dials). */
   readerControls?: React.ReactNode;
+  /** Keep the chrome bar open, e.g. while external edits wait for review. */
+  pinChrome?: boolean;
 }
+
+// Height of ChromeBar (28px title row + 42px tab row).
+const CHROME_HEIGHT = 70;
 
 export function AppShell({
   children,
@@ -64,6 +69,7 @@ export function AppShell({
   tocElement,
   marginIndicators,
   readerControls,
+  pinChrome = false,
 }: AppShellProps) {
   const chrome = useChrome();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -166,7 +172,7 @@ export function AppShell({
 
       {/* Auto-collapsing chrome bar — overlays the reader, no reflow */}
       <ChromeBar
-        isVisible={chrome.chromeVisible}
+        isVisible={chrome.chromeVisible || pinChrome}
         tabs={tabs}
         activeTabId={activeTabId}
         onSelectTab={onSelectTab}
@@ -178,7 +184,7 @@ export function AppShell({
         trailing={readerControls}
       />
 
-      <FindBar editor={editor} isOpen={findBarOpen} onClose={onCloseFindBar} />
+      <FindBar editor={editor} isOpen={findBarOpen} onClose={onCloseFindBar} top={pinChrome ? CHROME_HEIGHT + 12 : 16} />
 
       {welcomeBar}
 
@@ -241,14 +247,17 @@ export function AppShell({
               >
                 Open a file with ⌘O to start reading.
               </p>
-              <div style={{ marginTop: 12 }}>
-                <kbd style={{ fontFamily: "var(--font-mono)", fontSize: "0.75rem", padding: "1px 5px", borderRadius: 4, border: "1px solid var(--color-border)", backgroundColor: "var(--hover-bg)" }}>⌘O</kbd>
-              </div>
             </div>
           </div>
         )}
 
-        <div className="h-full overflow-y-auto" data-scroll-container>
+        <div
+          className="h-full overflow-y-auto"
+          data-scroll-container
+          // A pinned chrome bar would cover the document's first lines and
+          // any heading scrolled to the top, so reserve its height.
+          style={pinChrome ? { paddingTop: CHROME_HEIGHT, scrollPaddingTop: CHROME_HEIGHT + 8 } : undefined}
+        >
           {hasContent && (
             <div
               className="reader-grid"

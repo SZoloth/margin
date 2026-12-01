@@ -1914,7 +1914,20 @@ export default function App() {
           />
         ) : undefined
       }
+      pinChrome={diffReview.mode !== "idle"}
       readerControls={
+        diffReview.mode !== "idle" ? (
+          <DiffBanner
+            changeCount={diffReview.changes.length}
+            pendingCount={diffReview.pendingCount}
+            updatedAt={diffReview.updatedAt}
+            onAcceptAll={diffReview.acceptAll}
+            onReview={diffReview.startReview}
+            onDismiss={diffReview.dismiss}
+            onRevertAll={diffReview.revertAll}
+            isReviewing={diffReview.mode === "reviewing"}
+          />
+        ) : (
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {doc.content.trim() && (
             <button
@@ -1944,6 +1957,7 @@ export default function App() {
           )}
           <ReaderControls settings={settings} setSetting={setSetting} />
         </div>
+        )
       }
       marginIndicators={
         editor && annotations.isLoaded ? (
@@ -1958,6 +1972,7 @@ export default function App() {
                 setAutoFocusNew(true);
               }}
               activeHighlightId={focusHighlightId}
+              layoutKey={`${settings.fontFamily}|${settings.fontSize}|${settings.lineSpacing}|${settings.readerWidth}`}
             />
             <MinimapRail
               editor={editor}
@@ -1973,18 +1988,6 @@ export default function App() {
         ) : undefined
       }
     >
-      {diffReview.mode !== "idle" && (
-        <DiffBanner
-          changeCount={diffReview.changes.length}
-          pendingCount={diffReview.pendingCount}
-          updatedAt={diffReview.updatedAt}
-          onAcceptAll={diffReview.acceptAll}
-          onReview={diffReview.startReview}
-          onDismiss={diffReview.dismiss}
-          onRevertAll={diffReview.revertAll}
-          isReviewing={diffReview.mode === "reviewing"}
-        />
-      )}
 
       <Suspense fallback={<div className="reader-content" style={{ opacity: 0.3 }} />}>
         <Reader
@@ -2034,12 +2037,20 @@ export default function App() {
         />
       )}
 
+      {/* An open thread keeps its passage lit and lets the rest recede. */}
+      {focusHighlightId &&
+        /^[\w-]+$/.test(focusHighlightId) &&
+        editor?.view.dom.querySelector(`mark[data-highlight-id="${focusHighlightId}"]`) && (
+        <style>{`.tiptap > :not(:has(mark[data-highlight-id="${focusHighlightId}"])) { opacity: 0.6; }`}</style>
+      )}
+
       {highlightThread.isMounted && lastHighlightRef.current && (() => {
         const { highlight, notes, anchorRect: rect } = lastHighlightRef.current;
         return (
           <HighlightThread
             highlight={highlight}
             notes={notes}
+            topInset={diffReview.mode !== "idle" ? 70 : 0}
             onAddNote={(highlightId, content) => {
               void annotations.createMarginNoteWithIntent(highlightId, content, "correction").catch((err: unknown) => {
                 console.error("Failed to save feedback note:", err);

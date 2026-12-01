@@ -17,12 +17,9 @@ const EDITOR_CSS = path.resolve(__dirname, "../../styles/editor.css");
 describe("highlight marks", () => {
   it("inherit the text color for every highlight color", () => {
     const css = fs.readFileSync(EDITOR_CSS, "utf8");
-    for (const color of ["yellow", "green", "blue", "pink", "orange"]) {
-      const rule = css.match(
-        new RegExp(`\\.tiptap mark\\.highlight--${color}\\s*\\{([^}]*)\\}`),
-      );
-      expect(rule, color).not.toBeNull();
-      expect(rule![1], color).toMatch(/color:\s*inherit/);
-    }
+    // One rule covers every colour; the colours differ only in their shapes.
+    const rule = css.match(/\.tiptap mark\[data-color\]\s*\{([^}]*)\}/);
+    expect(rule).not.toBeNull();
+    expect(rule![1]).toMatch(/(^|[;\s])color:\s*inherit/);
   });
 });

@@ -67,6 +67,89 @@
   outline-offset: -1px;
 }
 
+/* Sidenotes: in a wide margin each note sits beside its passage in full,
+   tied to it by a hairline (MarginIndicators stacks them). Narrow margins
+   keep the dots. */
+.sidenote,
+.sidenote-links {
+  display: none;
+}
+
+@container margin (min-width: 260px) {
+  .margin-indicator {
+    display: none;
+  }
+
+  .sidenote-links {
+    display: block;
+    position: absolute;
+    top: 0;
+    left: -16px;
+    width: 44px;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .sidenote-links path {
+    fill: none;
+    stroke: color-mix(in srgb, var(--color-text-tertiary) 55%, transparent);
+    stroke-width: 1;
+    transition: opacity var(--duration-fast) var(--ease-micro);
+  }
+
+  .sidenote {
+    display: block;
+    position: absolute;
+    left: 28px;
+    width: min(240px, calc(100% - 56px));
+    padding: 0;
+    border: 0;
+    background: none;
+    text-align: left;
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+    animation: mi-fade-in 260ms var(--ease-entrance) both;
+    transition: color var(--duration-fast) var(--ease-micro), opacity var(--duration-fast) var(--ease-micro);
+  }
+
+  .sidenote:hover {
+    color: var(--color-text-primary);
+  }
+
+  .sidenote:focus-visible {
+    outline: 2px solid var(--color-text-secondary);
+    outline-offset: 2px;
+    border-radius: var(--radius-xs);
+  }
+
+
+  .sidenote-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 5;
+    overflow: hidden;
+    white-space: pre-line;
+  }
+
+  .sidenote-count {
+    display: block;
+    margin-top: 2px;
+    font-size: var(--text-xs);
+    letter-spacing: 0.02em;
+    color: var(--color-text-tertiary);
+  }
+}
+
+/* While a note thread is open the other blocks recede (App injects the
+   :has() rule naming the open highlight). */
+.tiptap > * {
+  transition: opacity var(--duration-normal) var(--ease-entrance);
+}
+
 /* Sparse minimap — a thin rail at the viewport's right edge carrying
    document-relative annotation positions plus a current-viewport thumb. */
 .minimap-rail {
@@ -316,6 +399,7 @@
 @media (prefers-reduced-motion: reduce) {
   .thread-message--fresh,
   .margin-indicator,
+  .sidenote,
   .minimap-tick {
     animation: none;
   }
@@ -452,30 +536,26 @@
   }
 }
 
-/* Resurfaced writing rules — a fine solid underline with a leading tick.
-   Solid (not dotted) escapes the spellcheck signifier; the tick marks it
-   as "your rule fired," not "typo." Corrections coming back in the text. */
-.rule-violation {
-  --rv-color: var(--color-warning);
-  position: relative;
-  text-decoration-line: underline;
-  text-decoration-style: solid;
-  text-decoration-color: var(--rv-color);
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-  cursor: pointer;
-  transition: background-color 120ms var(--ease-micro);
+/* Resurfaced writing rules: a hand-drawn squiggle in the rule's colour
+   (shapes in mark-shapes.css), so a catch reads as your pen, not a link or a
+   spellcheck. One squiggle per wrapped line. */
+@property --rv-draw {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
 }
 
-.rule-violation::before {
-  content: "";
-  position: absolute;
-  left: -1.5px;
-  bottom: -2px;
-  width: 2px;
-  height: 5px;
-  border-radius: 1px;
-  background: var(--rv-color);
+.rule-violation {
+  --rv-color: var(--color-warning);
+  background-image: var(--rv-squiggle);
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: calc(var(--rv-draw, 1) * 1200px) 6px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  padding-bottom: 3px;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-micro);
 }
 
 .rule-violation--must-fix {
@@ -490,32 +570,21 @@
   --rv-color: var(--color-text-tertiary);
 }
 
-/* A rule that was just made: the underline draws in under each match, in
+/* A rule that was just made: the squiggle draws in under each match, in
    reading order (--rv-d staggers them), so the payoff is visible. */
 .rule-violation--fresh {
-  text-decoration-color: transparent;
-  background-image: linear-gradient(var(--rv-color), var(--rv-color));
-  background-repeat: no-repeat;
-  background-position: 0 calc(100% - 1px);
-  background-size: 0 1px;
-  animation: rv-draw 520ms var(--ease-entrance) var(--rv-d, 0ms) forwards;
-}
-
-.rule-violation--fresh::before {
-  opacity: 0;
-  animation: rv-tick 160ms var(--ease-entrance) calc(var(--rv-d, 0ms) + 420ms) forwards;
+  --rv-draw: 0;
+  animation: rv-draw 420ms var(--ease-entrance) var(--rv-d, 0ms) forwards;
 }
 
 @keyframes rv-draw {
-  to { background-size: 100% 1px; }
-}
-
-@keyframes rv-tick {
-  to { opacity: 1; }
+  to { --rv-draw: 1; }
 }
 
 /* "Caught N more" scrolled here: a brief wash that settles to the underline. */
 .rule-violation[data-flash] {
+  /* The flash replaces any draw-in still running; keep the squiggle drawn. */
+  --rv-draw: 1;
   animation: rv-flash 1500ms var(--ease-entrance) forwards;
 }
 
@@ -527,12 +596,7 @@
 @media (prefers-reduced-motion: reduce) {
   .rule-violation--fresh {
     animation: none;
-    background-image: none;
-    text-decoration-color: var(--rv-color);
-  }
-  .rule-violation--fresh::before {
-    animation: none;
-    opacity: 1;
+    --rv-draw: 1;
   }
   .rule-violation[data-flash] {
     animation: none;
@@ -877,9 +941,9 @@
   gap: 6px;
 }
 
-/* Selection toolbar (ADR-008): appears when a selection settles. Ink on
-   paper in light mode, paper on ink in dark, so it reads as a tool laid
-   over the page rather than part of it. */
+/* Selection toolbar (ADR-008, restyled Dec 2026): a paper pill laid on the
+   page, with a tail pointing at the selection. Quiet enough to sit over
+   text without becoming the loudest thing on screen. */
 .selection-toolbar {
   position: fixed;
   z-index: 45;
@@ -887,57 +951,71 @@
   align-items: center;
   gap: 2px;
   padding: 4px;
-  border-radius: var(--radius-md);
-  background: var(--color-text-primary);
-  color: var(--color-page);
-  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-pill);
+  background: var(--color-page);
+  color: var(--color-text-primary);
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
   font-family: var(--font-sans);
   font-size: var(--text-base);
   font-weight: 500;
   white-space: nowrap;
   animation: selection-toolbar-in 120ms var(--ease-entrance, ease-out);
 }
+.selection-toolbar::after {
+  content: "";
+  position: absolute;
+  left: var(--tail-x, 50%); /* ds-lint-disable: set inline by SelectionToolbar */
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  background: var(--color-page);
+  border-right: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  transform: translateX(-50%) rotate(45deg);
+}
 .selection-toolbar[data-below] {
   animation-name: selection-toolbar-in-below;
+}
+.selection-toolbar[data-below]::after {
+  bottom: auto;
+  top: -5px;
+  transform: translateX(-50%) rotate(225deg);
 }
 .selection-toolbar-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-pill);
   background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 .selection-toolbar-btn:hover {
-  background: color-mix(in srgb, var(--color-page) 14%, transparent);
+  background: var(--hover-bg);
 }
 .selection-toolbar-btn:focus-visible {
-  outline: 2px solid var(--color-page);
+  outline: 2px solid var(--color-text-secondary);
   outline-offset: -2px;
+}
+.selection-toolbar-btn--never {
+  color: var(--color-danger-text);
 }
 .selection-toolbar-dot {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  /* A solid swatch: the translucent dark-mode highlight vanishes on the
-     light pill. */
-  background: #f2d35b;
-}
-.selection-toolbar-never {
-  width: 10px;
-  height: 6px;
-  border-bottom: 2px solid var(--color-danger);
-  transform: translateY(-2px);
+  /* Solid in both themes: the dark highlight token is translucent. */
+  background: var(--color-warning);
 }
 .selection-toolbar-sep {
   width: 1px;
   align-self: stretch;
   margin: 5px 3px;
-  background: color-mix(in srgb, var(--color-page) 30%, transparent);
+  background: var(--color-border);
 }
 @keyframes selection-toolbar-in {
   from { opacity: 0; transform: translateY(4px); }

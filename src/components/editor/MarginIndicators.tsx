@@ -1,6 +1,7 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback } from "react";
 import type { Highlight, MarginNote } from "@/types/annotations";
 import type { Editor } from "@tiptap/core";
+import { stackSidenotes } from "@/lib/sidenote-layout";
 
 const DOT_COLORS: Record<string, string> = {
   yellow: "#c9b463",
@@ -17,6 +18,8 @@ interface MarginIndicatorsProps {
   onClickHighlight: (highlightId: string, rect: DOMRect) => void;
   /** Highlight whose thread is open — its dot dims so the card is the indicator. */
   activeHighlightId?: string | null;
+  /** Changes when reader typography changes, so marks are re-measured after reflow. */
+  layoutKey?: string;
 }
 
 interface IndicatorPosition {
@@ -26,6 +29,24 @@ interface IndicatorPosition {
   color: string;
   /** First line of the latest note — fans out beside the dot on hover. */
   preview: string;
+  /** Full text of the latest note, shown as a sidenote when the margin is wide. */
+  latest: string;
+  /** Height of the mark's first line, so the sidenote's hairline meets its middle. */
+  lineHeight: number;
+}
+
+// Room between stacked sidenotes, and from the text column to a note.
+const SIDENOTE_GAP = 12;
+const SIDENOTE_INSET = 28;
+
+/** The mark for a highlight: by id, or by text for marks that lost theirs. */
+function findMark(editor: Editor, highlightId: string, highlights: Highlight[]): Element | undefined {
+  return (
+    editor.view.dom.querySelector(`mark[data-highlight-id="${CSS.escape(highlightId)}"]`) ??
+    Array.from(editor.view.dom.querySelectorAll("mark[data-color]")).find(
+      (m) => m.textContent === highlights.find((h) => h.id === highlightId)?.text_content,
+    )
+  );
 }
 
 export function MarginIndicators({
@@ -34,6 +55,7 @@ export function MarginIndicators({
   marginNotes,
   onClickHighlight,
   activeHighlightId,
+  layoutKey,
 }: MarginIndicatorsProps) {
   const [positions, setPositions] = useState<IndicatorPosition[]>([]);
 
@@ -43,10 +65,11 @@ export function MarginIndicators({
       return;
     }
 
-    const scrollContainer = document.querySelector("[data-scroll-container]");
-    if (!scrollContainer) return;
-    const containerRect = scrollContainer.getBoundingClientRect();
-    const scrollTop = scrollContainer.scrollTop;
+    // Measure from the grid the margin column sits in, so positions stay
+    // right whatever padding the scroll container carries.
+    const grid = editor.view.dom.closest(".reader-grid");
+    if (!grid) return;
+    const gridTop = grid.getBoundingClientRect().top;
 
     // Pre-build note maps to avoid O(H×N) on every scroll frame
     const noteCountByHighlight = new Map<string, number>();
@@ -71,13 +94,16 @@ export function MarginIndicators({
       if (!mark) continue;
 
       const markRect = mark.getBoundingClientRect();
-      const top = markRect.top - containerRect.top + scrollTop;
+      const top = markRect.top - gridTop;
+      const latest = latestNoteByHighlight.get(h.id)?.content ?? "";
       newPositions.push({
         highlightId: h.id,
         top,
         noteCount: noteCountByHighlight.get(h.id) ?? 0,
         color: h.color,
-        preview: latestNoteByHighlight.get(h.id)?.content.split("\n")[0] ?? "",
+        preview: latest.split("\n")[0] ?? "",
+        latest,
+        lineHeight: mark.getClientRects()[0]?.height ?? markRect.height,
       });
     }
 
@@ -96,7 +122,14 @@ export function MarginIndicators({
       editor.on("update", updatePositions);
     }
 
+    // Reader settings (font size, spacing, width) and late font loads reflow
+    // the text without a window resize or an editor update.
+    const reflow = editor && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => updatePositions()) : null;
+    if (editor) reflow?.observe(editor.view.dom);
+    void document.fonts?.ready.then(() => updatePositions());
+
     return () => {
+      reflow?.disconnect();
       window.removeEventListener("resize", updatePositions);
       if (editor) {
         editor.off("update", updatePositions);
@@ -104,10 +137,92 @@ export function MarginIndicators({
     };
   }, [editor, updatePositions]);
 
+  // Settings write CSS variables in their own effect; measure on the next
+  // frame, once the reflow has happened.
+  useEffect(() => {
+    const id = requestAnimationFrame(() => updatePositions());
+    return () => cancelAnimationFrame(id);
+  }, [layoutKey, updatePositions]);
+
+  // Wide margins show each highlight's latest note. Notes keep document order and push
+  // down past the one above, so they never overlap; a hairline runs from the
+  // column edge at the mark's line to wherever its note landed.
+  const sidenoteRefs = useRef(new Map<string, HTMLButtonElement>());
+  const linkRefs = useRef(new Map<string, SVGPathElement>());
+  useLayoutEffect(() => {
+    const shown = positions.filter((pos) => {
+      const note = sidenoteRefs.current.get(pos.highlightId);
+      return note !== undefined && note.offsetParent !== null;
+    });
+    const tops = stackSidenotes(
+      shown.map((pos) => ({ top: pos.top, height: sidenoteRefs.current.get(pos.highlightId)!.offsetHeight })),
+      SIDENOTE_GAP,
+    );
+    shown.forEach((pos, i) => {
+      const top = tops[i]!;
+      sidenoteRefs.current.get(pos.highlightId)!.style.top = `${top}px`;
+      const link = linkRefs.current.get(pos.highlightId);
+      if (!link) return;
+      const y1 = pos.top + pos.lineHeight / 2;
+      const y2 = top + 10;
+      // The link layer starts 16px inside the text column's padding.
+      const x2 = SIDENOTE_INSET + 16 - 6;
+      link.setAttribute("d", `M0 ${y1} C${x2 / 2} ${y1} ${x2 / 2} ${y2} ${x2} ${y2}`);
+    });
+  }, [positions]);
+
   if (positions.length === 0) return null;
 
   return (
     <>
+      <svg className="sidenote-links" aria-hidden="true">
+        {positions.map((pos) => (
+          <path
+            key={pos.highlightId}
+            ref={(el) => {
+              if (el) linkRefs.current.set(pos.highlightId, el);
+              else linkRefs.current.delete(pos.highlightId);
+            }}
+            style={{ opacity: pos.highlightId === activeHighlightId ? 0 : undefined }}
+          />
+        ))}
+      </svg>
+      {positions.map((pos) => (
+        <button
+          key={`note-${pos.highlightId}`}
+          type="button"
+          className="sidenote"
+          ref={(el) => {
+            if (el) sidenoteRefs.current.set(pos.highlightId, el);
+            else sidenoteRefs.current.delete(pos.highlightId);
+          }}
+          style={{
+            top: pos.top,
+            opacity: pos.highlightId === activeHighlightId ? 0 : undefined,
+            visibility: pos.highlightId === activeHighlightId ? "hidden" : undefined,
+          }}
+          onClick={() => {
+            if (!editor) return;
+            const mark = findMark(editor, pos.highlightId, highlights);
+            if (!mark) return;
+            // A stacked note can sit well below its passage: bring the
+            // passage into view so the thread anchors to visible text.
+            const r = mark.getBoundingClientRect();
+            if (r.top < 72 || r.bottom > window.innerHeight) {
+              mark.scrollIntoView({ block: "center", behavior: "instant" });
+            }
+            requestAnimationFrame(() => {
+              // The document may have changed in between: re-resolve the mark.
+              if (editor.isDestroyed) return;
+              const current = findMark(editor, pos.highlightId, highlights);
+              if (current?.isConnected) onClickHighlight(pos.highlightId, current.getBoundingClientRect());
+            });
+          }}
+        >
+          <span className="sidenote-text">{pos.latest}</span>
+          {pos.noteCount > 1 && <span className="sidenote-count">{pos.noteCount} notes</span>}
+        </button>
+      ))}
       {positions.map((pos) => (
         <div
           key={pos.highlightId}

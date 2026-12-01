@@ -18,8 +18,10 @@
 /* TOC nav */
 .toc {
   position: sticky;
-  top: 3rem;
-  max-height: calc(100vh - 6rem);
+  /* Clear the 70px chrome bar so a revealed tab row never covers the
+     first entries. */
+  top: 88px;
+  max-height: calc(100vh - 88px - 3rem);
   overflow-y: auto;
   scrollbar-width: none;
   margin-left: auto;
@@ -161,6 +163,7 @@
 .margin-column {
   position: relative;
   min-width: 0;
+  container: margin / inline-size;
 }
 
 /* Mid-width (769–1024px): content top padding drops to 2.5rem */
@@ -170,8 +173,8 @@
   }
 
   .toc {
-    top: 2.5rem;
-    max-height: calc(100vh - 5rem);
+    top: 88px;
+    max-height: calc(100vh - 88px - 2.5rem);
   }
 }
 

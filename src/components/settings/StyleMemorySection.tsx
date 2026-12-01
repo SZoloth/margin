@@ -108,7 +108,7 @@ export function StyleMemorySection({ onAcceptEdit, onOpenRuleTests }: StyleMemor
   return (
     <div className="flex flex-col" style={{ minHeight: "calc(100vh - 80px)" }}>
       <header className="px-8 pb-5 pt-12">
-        <h2 className="text-[length:var(--text-2xl)] font-light text-[var(--color-text-primary)]">
+        <h2 className="font-[family-name:var(--font-serif)] text-[length:var(--text-2xl)] font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
           Writing rules
         </h2>
         <p className="mt-2 max-w-[640px] text-[length:var(--text-sm)] leading-[1.6] text-[var(--color-text-secondary)]">

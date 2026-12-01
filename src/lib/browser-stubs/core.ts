@@ -169,6 +169,15 @@ const isFresh = () =>
   typeof location !== "undefined" && new URLSearchParams(location.search).has("fresh");
 const writingRules: StubRule[] = isFresh() ? [] : FIXTURE_RULES.map((r) => ({ ...r }));
 
+// Dev tooling can rewrite a file's on-disk content to simulate an external
+// edit: `window.__marginSetFile(path, text)` then emit "file-changed".
+const fileOverrides = new Map<string, string>();
+if (typeof window !== "undefined") {
+  (window as unknown as { __marginSetFile: (p: string, t: string) => void }).__marginSetFile = (p, t) => {
+    fileOverrides.set(p, t);
+  };
+}
+
 const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   // --- Mount-time (must return correct shape or app crashes) ----------------
   get_recent_documents: () => [sampleDocument],
@@ -178,9 +187,13 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
 
   // --- File ops -------------------------------------------------------------
   read_file: (a) =>
-    a.path === BROWSER_SAMPLE_PATH && firstRunSample !== null ? firstRunSample : sampleMarkdown,
+    fileOverrides.get(a.path as string) ??
+    (a.path === BROWSER_SAMPLE_PATH && firstRunSample !== null ? firstRunSample : sampleMarkdown),
   open_file_dialog: () => null,
-  save_file: () => undefined,
+  save_file: (a) => {
+    if (typeof a.path === "string" && typeof a.content === "string") fileOverrides.set(a.path, a.content);
+    return undefined;
+  },
   upsert_document: (a) => a.doc ?? sampleDocument,
   rename_file: (a) => a.doc ?? sampleDocument,
 
@@ -444,5 +457,6 @@ export async function invoke<T = unknown>(
 export function __resetForTests(): void {
   highlights = [];
   marginNotes = [];
+  fileOverrides.clear();
   idCounter = 0;
 }
