@@ -104,6 +104,63 @@ async function assertNoCall(ctx, cmd, when) {
   if (calls.some((c) => c.cmd === cmd)) throw new Error(`${cmd} was sent ${when}`);
 }
 
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
+
+// A paragraph with more catches than its room beside it can hold: "leverage"
+// is a must-fix rule (replaced by "use"); the rest are soft AI tells.
+const DENSE =
+  "We leverage the quarterly roadmap to leverage our pivotal partnerships, and we delve into every tapestry of customer feedback. " +
+  "I wanted to reach out and leverage this testament to leverage our rich tapestry of delve-worthy insight, leverage the pivotal moment, " +
+  "and delve again into the testament of leverage.";
+
+async function replaceDocument(page, heading, paragraphs) {
+  await page.locator(".ProseMirror").click();
+  await page.keyboard.press(`${MOD}+a`);
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(`# ${heading}`, { delay: 10 });
+  for (const text of paragraphs) {
+    await page.keyboard.press("Enter");
+    await page.keyboard.insertText(text);
+  }
+  await page.waitForTimeout(900); // the rescan runs 600ms after the last edit
+}
+
+// What a reader sees beside the text: entries not folded away, the chip, and any overlap.
+async function readMargin(page) {
+  return page.evaluate(() => {
+    const visible = (el) => el.offsetParent !== null && getComputedStyle(el).visibility !== "hidden";
+    const entries = [...document.querySelectorAll(".sidenote")].filter(visible);
+    const chips = [...document.querySelectorAll(".margin-fold")].filter(visible);
+    const boxes = [...entries, ...chips].map((el) => ({ el, r: el.getBoundingClientRect() }));
+    let overlaps = 0;
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        if (a.r.bottom > b.r.top + 1 && b.r.bottom > a.r.top + 1) overlaps++;
+      }),
+    );
+    return {
+      shown: entries.length,
+      total: document.querySelectorAll(".sidenote").length,
+      overlaps,
+      chips: chips.map((c) => c.textContent),
+      kinds: entries.map((e) => e.dataset.kind),
+      wide: (document.querySelector(".margin-column")?.getBoundingClientRect().width ?? 0) >= 260,
+    };
+  });
+}
+
+async function addNote(ctx, phrase, text) {
+  const bar = await selectionToolbar(ctx.page, phrase);
+  await bar.getByRole("button", { name: "Note" }).click();
+  const thread = ctx.page.getByRole("dialog", { name: "Highlight notes" });
+  await thread.waitFor();
+  await thread.getByPlaceholder("What should change here?").fill(text);
+  await ctx.page.keyboard.press(`${MOD}+Enter`);
+  await ctx.page.waitForTimeout(300);
+  await ctx.page.keyboard.press("Escape");
+  await ctx.page.waitForTimeout(500);
+}
+
 const journeys = {
   async "never-write-this"(ctx) {
     const phrase = "a quick call";
@@ -139,7 +196,7 @@ const journeys = {
     const placement = await ctx.page.evaluate(() => {
       const mark = document.querySelector("mark[data-highlight-id]");
       const column = document.querySelector(".margin-column");
-      const note = document.querySelector(".sidenote");
+      const note = document.querySelector(".sidenote:not(.sidenote--catch)");
       const dot = document.querySelector(".margin-indicator");
       return {
         mark: mark ? mark.getBoundingClientRect().top : null,
@@ -293,7 +350,7 @@ const journeys = {
     await tells.filter({ hasText: "I wanted to reach out" }).first().click();
     const card = page.getByRole("dialog", { name: /AI tell/ });
     await card.waitFor();
-    await card.getByText("[just reach out]", { exact: false }).waitFor();
+    await card.getByText("Try: just reach out", { exact: false }).waitFor();
     await ctx.shot("card");
     await page.keyboard.press("Escape");
     await page.mouse.move(720, 4); // the toolbar shows when the pointer reaches the top edge
@@ -307,6 +364,32 @@ const journeys = {
     await page.waitForTimeout(200);
     if ((await tells.count()) === 0) throw new Error("tells did not come back with the lens on");
     await ctx.shot("lens-on");
+  },
+
+  async "margin-dense"(ctx) {
+    const { page } = ctx;
+    await replaceDocument(page, "Dense", [DENSE]);
+    await addNote(ctx, "quarterly roadmap", "Name the decision this roadmap serves.");
+    const margin = await readMargin(page);
+    await ctx.shot("folded");
+    if (!margin.wide) throw new Error("margin too narrow for entries at 1440px");
+    if (margin.overlaps > 0) throw new Error(`${margin.overlaps} overlapping margin entries`);
+    if (!margin.chips.some((c) => /^\+\d+ more$/.test(c ?? ""))) throw new Error(`no "+N more" chip; chips: ${JSON.stringify(margin.chips)}`);
+    if (margin.shown >= margin.total) throw new Error("nothing folded in a dense paragraph");
+    if (!margin.kinds.includes("note")) throw new Error("the note folded away before the catches did");
+
+    await page.locator(".margin-fold").first().click();
+    await page.waitForTimeout(150);
+    const open = await readMargin(page);
+    await ctx.shot("expanded");
+    if (open.overlaps > 0) throw new Error(`${open.overlaps} overlapping entries after expanding`);
+    if (open.shown !== margin.total) throw new Error(`expanded room shows ${open.shown} of the ${margin.total} entries it had when folded`);
+    if (!open.chips.includes("Show less")) throw new Error(`no "Show less" chip; chips: ${JSON.stringify(open.chips)}`);
+
+    await page.locator(".margin-fold").first().click();
+    await page.waitForTimeout(150);
+    const closed = await readMargin(page);
+    if (closed.shown >= closed.total) throw new Error("Show less did not fold the room again");
   },
 
   async "highlight-only"(ctx) {

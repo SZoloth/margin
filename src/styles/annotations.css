@@ -67,11 +67,12 @@
   outline-offset: -1px;
 }
 
-/* Sidenotes: in a wide margin each note sits beside its passage in full,
-   tied to it by a hairline (MarginIndicators stacks them). Narrow margins
-   keep the dots. */
+/* Margin entries: in a wide margin each note and each rule catch sits beside
+   its passage (MarginIndicators places them by priority and folds what does
+   not fit into a "+N more" chip). Narrow margins keep the dots. */
 .sidenote,
-.sidenote-links {
+.sidenote-links,
+.margin-fold {
   display: none;
 }
 
@@ -102,9 +103,12 @@
     display: block;
     position: absolute;
     left: 28px;
-    width: min(240px, calc(100% - 56px));
-    padding: 0;
+    box-sizing: border-box;
+    width: min(252px, calc(100% - 50px));
+    margin-left: -6px;
+    padding: 2px 6px;
     border: 0;
+    border-radius: var(--radius-sm);
     background: none;
     text-align: left;
     font-family: var(--font-sans);
@@ -112,27 +116,59 @@
     line-height: 1.5;
     color: var(--color-text-secondary);
     cursor: pointer;
-    animation: mi-fade-in 260ms var(--ease-entrance) both;
     transition: color var(--duration-fast) var(--ease-micro), opacity var(--duration-fast) var(--ease-micro);
   }
 
-  .sidenote:hover {
+  /* A long entry stops at three lines and opens in full over what is below it. */
+  .sidenote:hover,
+  .sidenote:focus-visible {
+    z-index: 2;
+    background: var(--color-page);
+    box-shadow: 0 0 0 1px var(--color-border);
+    color: var(--color-text-primary);
+  }
+
+  .sidenote[data-lit] {
+    background: var(--hover-bg);
     color: var(--color-text-primary);
   }
 
   .sidenote:focus-visible {
     outline: 2px solid var(--color-text-secondary);
-    outline-offset: 2px;
-    border-radius: var(--radius-xs);
+    outline-offset: 0;
   }
 
+  .sidenote:hover .sidenote-text,
+  .sidenote:focus-visible .sidenote-text {
+    -webkit-line-clamp: none;
+  }
 
   .sidenote-text {
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 5;
+    -webkit-line-clamp: 3;
     overflow: hidden;
     white-space: pre-line;
+  }
+
+  .sidenote--catch .sidenote-rule {
+    font-weight: 600;
+  }
+
+  .sidenote--catch[data-kind="must-fix"] .sidenote-rule {
+    color: var(--color-danger-text);
+  }
+
+  .sidenote--catch[data-kind="should-fix"] .sidenote-rule {
+    color: color-mix(in srgb, var(--color-warning) 55%, var(--color-text-primary));
+  }
+
+  .sidenote--catch[data-kind="nice-to-fix"] .sidenote-rule {
+    color: var(--color-text-secondary);
+  }
+
+  .sidenote-fix {
+    color: var(--color-text-tertiary);
   }
 
   .sidenote-count {
@@ -141,6 +177,32 @@
     font-size: var(--text-xs);
     letter-spacing: 0.02em;
     color: var(--color-text-tertiary);
+  }
+
+  .margin-fold {
+    display: block;
+    position: absolute;
+    left: 22px;
+    height: 22px;
+    padding: 0 9px;
+    border: 0;
+    border-radius: 11px;
+    background: var(--color-surface-subtle);
+    font-family: var(--font-sans);
+    font-size: var(--text-xs);
+    line-height: 22px;
+    color: var(--color-text-secondary);
+    cursor: pointer;
+  }
+
+  .margin-fold:hover {
+    background: var(--hover-bg);
+    color: var(--color-text-primary);
+  }
+
+  .margin-fold:focus-visible {
+    outline: 2px solid var(--color-text-secondary);
+    outline-offset: 2px;
   }
 }
 
@@ -640,6 +702,7 @@
 }
 
 .rule-violation:hover,
+.rule-violation[data-lit],
 .rule-violation[data-open] {
   background-color: color-mix(in srgb, var(--rv-color) 10%, transparent);
 }

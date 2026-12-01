@@ -1,7 +1,15 @@
 import { describe, it, expect } from "vitest";
 import { Editor, getSchema } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
-import { RuleScan, replaceAllRuleMatches, scanDocForRules, setRuleScanMatches } from "../extensions/rule-scan";
+import {
+  RuleScan,
+  getRuleScanState,
+  replaceAllRuleMatches,
+  scanDocForRules,
+  openRuleCard,
+  setRuleScanLit,
+  setRuleScanMatches,
+} from "../extensions/rule-scan";
 import type { WritingRule } from "@/lib/tauri-commands";
 
 const schema = getSchema([StarterKit]);
@@ -136,6 +144,53 @@ describe("RuleScan flash", () => {
   });
 });
 
+describe("RuleScan lit", () => {
+  function scanned() {
+    const editor = new Editor({
+      extensions: [StarterKit, RuleScan],
+      content: "<p>leverage once</p><p>and leverage twice</p>",
+    });
+    const matches = scanDocForRules(editor.state.doc, [rule({})]);
+    editor.view.dispatch(setRuleScanMatches(editor.state.tr, matches));
+    return { editor, matches };
+  }
+
+  it("lights the match whose margin entry is hovered, and clears it", () => {
+    const { editor, matches } = scanned();
+    editor.view.dispatch(setRuleScanLit(editor.state.tr, matches[1]!));
+    const spans = [...editor.view.dom.querySelectorAll(".rule-violation")] as HTMLElement[];
+    expect(spans[1]!.hasAttribute("data-lit")).toBe(true);
+    expect(spans[0]!.hasAttribute("data-lit")).toBe(false);
+
+    editor.view.dispatch(setRuleScanLit(editor.state.tr, null));
+    expect(editor.view.dom.querySelector("[data-lit]")).toBeNull();
+    editor.destroy();
+  });
+
+  it("opens the card for a match by range, and ignores a range the document no longer has", () => {
+    const { editor, matches } = scanned();
+    const seen: { ruleId: string; from: number; to: number; matched: string; allRanges: unknown[] }[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener("margin:rule-violation", listen);
+
+    openRuleCard(editor.view, null, matches[1]!);
+    openRuleCard(editor.view, null, { ruleId: "r1", from: 900, to: 909 });
+    window.removeEventListener("margin:rule-violation", listen);
+
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ ruleId: "r1", from: matches[1]!.from, to: matches[1]!.to, matched: "leverage" });
+    expect(seen[0]!.allRanges).toHaveLength(2);
+    expect(getRuleScanState(editor.state)!.open).toEqual({ from: matches[1]!.from, to: matches[1]!.to });
+    editor.destroy();
+  });
+
+  it("exposes the matches the margin lays out", () => {
+    const { editor, matches } = scanned();
+    expect(getRuleScanState(editor.state)!.matches).toEqual(matches);
+    editor.destroy();
+  });
+});
+
 describe("rule matches after an edit, before the next scan", () => {
   function editorWithMatches(html: string) {
     const editor = new Editor({ extensions: [StarterKit, RuleScan], content: html });
@@ -163,6 +218,16 @@ describe("rule matches after an edit, before the next scan", () => {
     expect(detail).not.toBeNull();
     const texts = detail!.allRanges.map((r) => editor.state.doc.textBetween(r.from, r.to));
     expect(texts).toEqual(["leverage", "leverage"]);
+    editor.destroy();
+  });
+
+  it("drops a match whose text was retyped to something of the same length", () => {
+    const editor = editorWithMatches("<p>leverage once and leverage twice</p>");
+    // "leverage" -> "evaluate": same length, no longer the flagged word.
+    editor.view.dispatch(editor.state.tr.insertText("evaluate", 1, 9));
+    const left = getRuleScanState(editor.state)!.matches.map((m) => editor.state.doc.textBetween(m.from, m.to));
+    expect(left).toEqual(["leverage"]);
+    expect(editor.view.dom.querySelectorAll(".rule-violation")).toHaveLength(1);
     editor.destroy();
   });
 

@@ -16,7 +16,7 @@ Open any document. Tells are on by default. To turn them off, open Aa in the too
 
 `node .claude/skills/verify-margin/scripts/drive.mjs ai-tells --theme both`
 
-Types "I wanted to reach out to delve into the rich tapestry of logistics." as a new paragraph, waits for the rescan, and checks that "I wanted to reach out" and "rich tapestry" carry `tells:` decorations. Opens the card for the first and waits for the "[just reach out]" fix. Then turns the lens off in Aa, checks that no tell decorations remain, and turns it back on. Proof: the `marked`, `card`, `lens-off` and `lens-on` screenshots.
+Types "I wanted to reach out to delve into the rich tapestry of logistics." as a new paragraph, waits for the rescan, and checks that "I wanted to reach out" and "rich tapestry" carry `tells:` decorations. Opens the card for the first and waits for the "Try: just reach out" fix. Then turns the lens off in Aa, checks that no tell decorations remain, and turns it back on. Proof: the `marked`, `card`, `lens-off` and `lens-on` screenshots.
 
 ## Gotchas
 

@@ -79,12 +79,17 @@ export function RuleViolationPopover({
   }, []);
   // A different match opened while the close animation was still running —
   // the same component instance receives new props, so reset the flag.
-  useEffect(() => setClosing(false), [from, to]);
+  useEffect(() => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    setClosing(false);
+  }, [from, to, rule.id]);
 
   // PM rebuilds decoration spans on routine selection/doc changes — the
   // clicked element is a snapshot. Track the match by its index among this
   // rule's violations and adopt the rebuilt span instead of closing.
   const [anchor, setAnchor] = useState<HTMLElement | null>(anchorEl);
+  // A different match opened in this instance: measure that one, not the last.
+  useEffect(() => setAnchor(anchorEl), [anchorEl]);
   const pmEl = anchor?.closest(".ProseMirror") ?? null;
   const matchIndexRef = useRef(0);
   useLayoutEffect(() => {

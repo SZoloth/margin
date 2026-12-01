@@ -154,11 +154,13 @@
   cursor: pointer;
 }
 
-.tiptap mark[data-color]:hover {
+.tiptap mark[data-color]:hover,
+.tiptap mark[data-color][data-lit] {
   filter: brightness(0.95);
 }
 
-:root[data-theme="dark"] .tiptap mark[data-color]:hover {
+:root[data-theme="dark"] .tiptap mark[data-color]:hover,
+:root[data-theme="dark"] .tiptap mark[data-color][data-lit] {
   filter: brightness(1.15);
 }
 

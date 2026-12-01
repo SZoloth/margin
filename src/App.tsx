@@ -981,7 +981,7 @@ export default function App() {
       };
       // Clicking the open violation toggles it closed.
       const open = rulePopoverRef.current;
-      if (open && open.from === from && open.to === to) {
+      if (open && open.rule.id === ruleId && open.from === from && open.to === to) {
         const ed = editorRef.current;
         if (ed && !ed.isDestroyed) {
           const tr = setRuleScanOpen(ed.state.tr, null);

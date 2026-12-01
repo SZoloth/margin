@@ -10,5 +10,6 @@ One file per user-facing feature that `drive.mjs` can drive. Each file says what
 | Highlight only, toolbar inside a highlight | `highlight-only` | [highlight-only.md](highlight-only.md) |
 | Learn mode | `learn-mode` | [learn-mode.md](learn-mode.md) |
 | AI tells lens | `ai-tells` | [ai-tells.md](ai-tells.md) |
+| Margin entries: placement, fold, expand | `margin-dense` | [margin-dense.md](margin-dense.md) |
 
 Not yet mapped: the rules manager in Settings, search, tabs, export, the rule bench. Add a journey before you change one of them.

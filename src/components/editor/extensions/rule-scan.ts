@@ -2,6 +2,7 @@ import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
+import type { EditorView } from "@tiptap/pm/view";
 import type { EditorState, Transaction } from "@tiptap/pm/state";
 import type { Node as PMNode } from "@tiptap/pm/model";
 import type { WritingRule } from "@/lib/tauri-commands";
@@ -22,6 +23,8 @@ interface RuleScanMeta {
   open?: { from: number; to: number } | null;
   /** One match to wash briefly, after "Caught N more" scrolls to it. */
   flash?: { from: number; to: number } | null;
+  /** The match whose margin entry the pointer is over. */
+  lit?: { from: number; to: number } | null;
 }
 
 type Range = { from: number; to: number };
@@ -31,6 +34,7 @@ interface RuleScanState {
   matches: RuleMatch[];
   open: Range | null;
   flash: Range | null;
+  lit: Range | null;
 }
 
 const ruleScanKey = new PluginKey<RuleScanState>("ruleScan");
@@ -171,6 +175,7 @@ export function scanDocForRules(doc: PMNode, rules: WritingRule[]): RuleMatch[] 
 interface DecoState {
   open: Range | null;
   flash: Range | null;
+  lit: Range | null;
 }
 
 function sameRange(m: Range, r: Range | null): boolean {
@@ -186,6 +191,7 @@ function buildDecorations(state: EditorState, matches: RuleMatch[], s: DecoState
         "data-rule-id": m.ruleId,
         ...(sameRange(m, s.open) ? { "data-open": "" } : {}),
         ...(sameRange(m, s.flash) ? { "data-flash": "" } : {}),
+        ...(sameRange(m, s.lit) ? { "data-lit": "" } : {}),
       }),
     );
   return DecorationSet.create(state.doc, decos);
@@ -202,6 +208,8 @@ function mapMatches(matches: RuleMatch[], tr: Transaction): RuleMatch[] {
     const from = tr.mapping.mapResult(m.from, 1);
     const to = tr.mapping.mapResult(m.to, -1);
     if (from.deletedAcross || to.deletedAcross || to.pos - from.pos !== m.to - m.from) continue;
+    // Retyped text of the same length no longer breaks the rule: drop it until the rescan.
+    if (tr.before.textBetween(m.from, m.to) !== tr.doc.textBetween(from.pos, to.pos)) continue;
     mapped.push({ ...m, from: from.pos, to: to.pos });
   }
   return mapped;
@@ -244,12 +252,74 @@ export function setRuleScanFlash(tr: Transaction, range: Range | null): Transact
   } satisfies RuleScanMeta);
 }
 
+/** Light one match (data-lit) while the pointer is over its margin entry; null clears it. */
+export function setRuleScanLit(tr: Transaction, range: Range | null): Transaction {
+  return tr.setMeta(ruleScanKey, {
+    ...(tr.getMeta(ruleScanKey) ?? {}),
+    lit: range ? { from: range.from, to: range.to } : null,
+  } satisfies RuleScanMeta);
+}
+
+/** The scan's current matches and the ranges it is marking, for the margin. */
+export function getRuleScanState(state: EditorState): Readonly<Omit<RuleScanState, "set">> | undefined {
+  return ruleScanKey.getState(state);
+}
+
 /** Mark/unmark the match whose card is open — drives the data-open wash. */
 export function setRuleScanOpen(
   tr: Transaction,
   open: { from: number; to: number } | null,
 ): Transaction {
   return tr.setMeta(ruleScanKey, { ...(tr.getMeta(ruleScanKey) ?? {}), open } satisfies RuleScanMeta);
+}
+
+/**
+ * Open the rule card for a flagged span: marks its match open and tells the
+ * app which rule, where, and how many other matches the rule has. Pass the
+ * match when the span can't name it (overlapping rules share one span) or
+ * there is no span at all.
+ */
+export function openRuleCard(view: EditorView, el: HTMLElement | null, match?: Range & { ruleId: string }): void {
+  // The match payload isn't on the decoration — the listener
+  // resolves ruleId → rule from the rules list it already holds.
+  const from = match?.from ?? view.posAtDOM(el!, 0);
+  const to = match?.to ?? from + (el?.textContent?.length ?? 0);
+  const ruleId = match?.ruleId ?? el?.dataset.ruleId ?? "";
+  if (from < 0 || to <= from || to > view.state.doc.content.size) return;
+  const tr = setRuleScanOpen(view.state.tr, { from, to });
+  tr.setMeta("addToHistory", false);
+  view.dispatch(tr);
+  // All ranges for this rule — lets the card offer "N of M"
+  // context and a replace-all without re-scanning.
+  const all =
+    ruleScanKey
+      .getState(view.state)
+      ?.matches.filter((m) => m.ruleId === ruleId)
+      .map((m) => ({ from: m.from, to: m.to })) ?? [];
+  const rect =
+    el?.getBoundingClientRect() ??
+    (() => {
+      try {
+        const a = view.coordsAtPos(from, 1);
+        const b = view.coordsAtPos(to, -1);
+        return new DOMRect(a.left, a.top, Math.max(b.right - a.left, 1), a.bottom - a.top);
+      } catch {
+        return new DOMRect();
+      }
+    })();
+  window.dispatchEvent(
+    new CustomEvent("margin:rule-violation", {
+      detail: {
+        ruleId,
+        rect,
+        el,
+        from,
+        to,
+        allRanges: all,
+        matched: match || !el ? view.state.doc.textBetween(from, to) : (el.textContent ?? ""),
+      },
+    }),
+  );
 }
 
 /**
@@ -266,10 +336,11 @@ export const RuleScan = Extension.create({
         key: ruleScanKey,
         state: {
           init: (_config, state) => ({
-            set: buildDecorations(state, [], { open: null, flash: null }),
+            set: buildDecorations(state, [], { open: null, flash: null, lit: null }),
             matches: [],
             open: null,
             flash: null,
+            lit: null,
           }),
           apply(tr, old, _oldState, newState) {
             const meta = tr.getMeta(ruleScanKey) as RuleScanMeta | undefined;
@@ -278,55 +349,35 @@ export const RuleScan = Extension.create({
                 matches: meta.matches !== undefined ? meta.matches : old.matches,
                 open: "open" in meta ? (meta.open ?? null) : old.open,
                 flash: "flash" in meta ? (meta.flash ?? null) : old.flash,
+                lit: "lit" in meta ? (meta.lit ?? null) : old.lit,
               };
               return { ...next, set: buildDecorations(newState, next.matches, next) };
             }
             if (!tr.docChanged) return old;
             const mapRange = (r: Range | null) =>
               r ? { from: tr.mapping.map(r.from), to: tr.mapping.map(r.to) } : null;
-            return {
-              set: old.set.map(tr.mapping, tr.doc),
+            const next = {
               matches: mapMatches(old.matches, tr),
               open: mapRange(old.open),
               flash: mapRange(old.flash),
+              lit: mapRange(old.lit),
             };
+            // Underlines follow the validated matches, so a retyped match loses its underline with its entry.
+            return { ...next, set: buildDecorations(newState, next.matches, next) };
           },
         },
         props: {
           decorations(state) {
             return ruleScanKey.getState(state)?.set ?? DecorationSet.empty;
           },
-          handleClick(view, _pos, event) {
-            const el = (event.target as HTMLElement).closest?.(".rule-violation");
+          handleClick(view, pos, event) {
+            const el = (event.target as HTMLElement).closest?.(".rule-violation") as HTMLElement | null;
             if (!el) return false;
-            // The match payload isn't on the decoration — the listener
-            // resolves ruleId → rule from the rules list it already holds.
-            const from = view.posAtDOM(el, 0);
-            const to = from + ((el as HTMLElement).textContent?.length ?? 0);
-            const ruleId = (el as HTMLElement).dataset.ruleId ?? "";
-            const tr = setRuleScanOpen(view.state.tr, { from, to });
-            tr.setMeta("addToHistory", false);
-            view.dispatch(tr);
-            // All ranges for this rule — lets the card offer "N of M"
-            // context and a replace-all without re-scanning.
-            const all =
-              ruleScanKey
-                .getState(view.state)
-                ?.matches.filter((m) => m.ruleId === ruleId)
-                .map((m) => ({ from: m.from, to: m.to })) ?? [];
-            window.dispatchEvent(
-              new CustomEvent("margin:rule-violation", {
-                detail: {
-                  ruleId,
-                  rect: (el as HTMLElement).getBoundingClientRect(),
-                  el,
-                  from,
-                  to,
-                  allRanges: all,
-                  matched: (el as HTMLElement).textContent ?? "",
-                },
-              }),
-            );
+            // Overlapping rules split a span: open the whole match under the click, not the fragment.
+            const hit = ruleScanKey
+              .getState(view.state)
+              ?.matches.find((m) => m.ruleId === el.dataset.ruleId && m.from <= pos && pos <= m.to);
+            openRuleCard(view, el, hit);
             return false;
           },
         },
