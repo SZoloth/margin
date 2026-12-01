@@ -457,5 +457,6 @@ export async function invoke<T = unknown>(
 export function __resetForTests(): void {
   highlights = [];
   marginNotes = [];
+  fileOverrides.clear();
   idCounter = 0;
 }

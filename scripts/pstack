@@ -7,7 +7,18 @@ set -euo pipefail
 PSTACK_SHA="ec569379616a4826b98f0f0a205dd3411b573611" # pstack 0.15.36
 pinned="$HOME/.cache/pstack/$PSTACK_SHA"
 
-for dir in "$pinned/pstack" "$HOME/.claude/plugins/marketplaces/cursor-plugins/pstack"; do
+# Installed copies: the cursor-plugins marketplace checkout, then the newest
+# cached plugin version for whichever Claude config dir is active.
+candidates=("$pinned/pstack")
+for config in "${CLAUDE_CONFIG_DIR:-}" "$HOME/.claude"; do
+  [[ -n "$config" ]] || continue
+  candidates+=("$config/plugins/marketplaces/cursor-plugins/pstack")
+  while IFS= read -r cached; do candidates+=("$cached"); done < <(
+    ls -d "$config"/plugins/cache/*/pstack/*/ 2>/dev/null | sed 's:/$::' | sort -t/ -k1,1 -V -r
+  )
+done
+
+for dir in "${candidates[@]}"; do
   if [[ -f "$dir/skills/poteto-mode/SKILL.md" ]]; then
     echo "$dir"
     exit 0

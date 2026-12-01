@@ -583,6 +583,8 @@
 
 /* "Caught N more" scrolled here: a brief wash that settles to the underline. */
 .rule-violation[data-flash] {
+  /* The flash replaces any draw-in still running; keep the squiggle drawn. */
+  --rv-draw: 1;
   animation: rv-flash 1500ms var(--ease-entrance) forwards;
 }
 

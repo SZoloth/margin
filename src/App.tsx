@@ -2050,6 +2050,7 @@ export default function App() {
           <HighlightThread
             highlight={highlight}
             notes={notes}
+            topInset={diffReview.mode !== "idle" ? 70 : 0}
             onAddNote={(highlightId, content) => {
               void annotations.createMarginNoteWithIntent(highlightId, content, "correction").catch((err: unknown) => {
                 console.error("Failed to save feedback note:", err);

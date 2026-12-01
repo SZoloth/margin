@@ -297,3 +297,23 @@ describe("browser mock stat", () => {
     expect(result.mtime).toBeInstanceOf(Date);
   });
 });
+
+describe("browser stub files", () => {
+  it("reads back what was saved, and forgets it on reset", async () => {
+    const path = "/mock/documents/welcome.md";
+    const original = await mockInvoke("read_file", { path });
+    await mockInvoke("save_file", { path, content: "edited" });
+    expect(await mockInvoke("read_file", { path })).toBe("edited");
+    resetStubs();
+    expect(await mockInvoke("read_file", { path })).toBe(original);
+  });
+
+  it("delivers emitted events to listeners", async () => {
+    const seen: unknown[] = [];
+    const unlisten = await mockListen("file-changed", (e) => seen.push(e));
+    await (mockEmit as unknown as (event: string, payload: unknown) => Promise<void>)("file-changed", { path: "/x.md" });
+    unlisten();
+    await (mockEmit as unknown as (event: string, payload: unknown) => Promise<void>)("file-changed", { path: "/y.md" });
+    expect(seen).toEqual([{ event: "file-changed", payload: { path: "/x.md" } }]);
+  });
+});

@@ -137,17 +137,27 @@ const journeys = {
     await ctx.page.keyboard.press("Escape");
     await ctx.page.waitForTimeout(500);
     const placement = await ctx.page.evaluate(() => {
-      const note = document.querySelector(".sidenote");
       const mark = document.querySelector("mark[data-highlight-id]");
-      if (!note || !mark || note.offsetParent === null) return null;
-      return { note: note.getBoundingClientRect().top, mark: mark.getBoundingClientRect().top, text: note.textContent };
+      const column = document.querySelector(".margin-column");
+      const note = document.querySelector(".sidenote");
+      const dot = document.querySelector(".margin-indicator");
+      return {
+        mark: mark ? mark.getBoundingClientRect().top : null,
+        wide: column ? column.getBoundingClientRect().width >= 260 : false,
+        note: note && note.offsetParent !== null ? { top: note.getBoundingClientRect().top, text: note.textContent } : null,
+        dotShown: !!dot && dot.offsetParent !== null,
+      };
     });
-    if (placement) {
-      await ctx.shot("sidenote");
-      if (!placement.text?.includes("Say what the insight is.")) throw new Error(`sidenote shows "${placement.text}"`);
-      if (Math.abs(placement.note - placement.mark) > 6) {
-        throw new Error(`sidenote sits ${Math.round(placement.note - placement.mark)}px from its passage`);
+    await ctx.shot("sidenote");
+    if (placement.mark === null) throw new Error("no saved highlight on the page");
+    if (placement.wide) {
+      if (!placement.note) throw new Error("wide margin but no sidenote shown");
+      if (!placement.note.text?.includes("Say what the insight is.")) throw new Error(`sidenote shows "${placement.note.text}"`);
+      if (Math.abs(placement.note.top - placement.mark) > 6) {
+        throw new Error(`sidenote sits ${Math.round(placement.note.top - placement.mark)}px from its passage`);
       }
+    } else if (!placement.dotShown) {
+      throw new Error("narrow margin but no note dot shown");
     }
   },
 

@@ -22,6 +22,8 @@ interface HighlightThreadProps {
   anchorRect: DOMRect | null;
   autoFocusNew?: boolean;
   isVisible: boolean;
+  /** Space a pinned chrome bar takes at the top of the window; the card stays below it. */
+  topInset?: number;
 }
 
 function formatTimeAgo(timestamp: number): string {
@@ -155,6 +157,7 @@ export function HighlightThread({
   anchorRect,
   autoFocusNew,
   isVisible,
+  topInset = 0,
 }: HighlightThreadProps) {
   // "Never write this": idle → saving → done | error. Reset per highlight.
   const [never, setNever] = useState<
@@ -386,7 +389,8 @@ export function HighlightThread({
   const left = laneFits
     ? laneX
     : Math.min(liveRect.right + 12, window.innerWidth - popoverWidth - 8);
-  const top = Math.max(8, Math.min(liveRect.top, window.innerHeight - popoverH - 8));
+  const minTop = topInset + 8;
+  const top = Math.max(minTop, Math.min(liveRect.top, window.innerHeight - popoverH - 8));
   const popoverLeft = Math.max(8, left);
   // In the margin lane the hairline starts at the text column's edge: run
   // from the mark itself it sat under the rest of the line and read as an
@@ -447,6 +451,7 @@ export function HighlightThread({
       } : {
         top,
         left: popoverLeft,
+        maxHeight: `calc(100vh - ${minTop + 8}px)`,
         opacity: isVisible ? 1 : 0,
         transform: isVisible ? "scale(1)" : "scale(0.97)",
         transformOrigin: "left top",
