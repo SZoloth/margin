@@ -2041,7 +2041,7 @@ export default function App() {
       {focusHighlightId &&
         /^[\w-]+$/.test(focusHighlightId) &&
         editor?.view.dom.querySelector(`mark[data-highlight-id="${focusHighlightId}"]`) && (
-        <style>{`.tiptap > :not(:has(mark[data-highlight-id="${focusHighlightId}"])) { opacity: 0.38; }`}</style>
+        <style>{`.tiptap > :not(:has(mark[data-highlight-id="${focusHighlightId}"])) { opacity: 0.6; }`}</style>
       )}
 
       {highlightThread.isMounted && lastHighlightRef.current && (() => {

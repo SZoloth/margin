@@ -326,7 +326,7 @@ A holistic design pass, drawn from Sam's mymind saves tagged margin, found the r
 - **The selection pill is paper, not ink:** page colour, hairline border, a tail that points at the selection even when the pill is clamped to a window edge. "Never write this" is set in the danger text colour.
 - **Selection is a graphite wash.** Still a hue no highlight uses, and quieter than violet.
 - **Notes live in the margin.** When the margin column is at least 260 px wide (a container query), each highlight's latest note shows beside its passage (up to five lines, with a count when the thread has more; the card holds the rest), tied to it by a hairline from the text column's edge. Notes keep document order and push down past the one above (`stackSidenotes`). Narrower margins keep the dots.
-- **An open thread lights its passage.** Every other block fades to 38% while a note card is open. The card's hairline now starts at the column edge on the passage's line, not under the rest of the line.
+- **An open thread lights its passage.** Every other block fades to 60% while a note card is open, which keeps body text above 4.5:1 in both themes. The card's hairline now starts at the column edge on the passage's line, not under the rest of the line.
 - **External-edit review lives in the tab row**, which stays pinned while edits wait (fixed the same day: the old strip sat in the hover zone, so reaching for Accept all revealed the tab bar on top of it).
 
 ### Considered

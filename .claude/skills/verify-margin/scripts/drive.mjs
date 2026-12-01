@@ -131,6 +131,24 @@ const journeys = {
     ctx.expectCall("create_highlight");
     ctx.expectCall("update_highlight", (a) => JSON.stringify(a).includes("green"));
     ctx.expectCall("create_margin_note", (a) => JSON.stringify(a).includes("Say what the insight is."));
+
+    // Closing the card leaves the note in the margin, level with its passage
+    // (ADR-013), when the window leaves room for it.
+    await ctx.page.keyboard.press("Escape");
+    await ctx.page.waitForTimeout(500);
+    const placement = await ctx.page.evaluate(() => {
+      const note = document.querySelector(".sidenote");
+      const mark = document.querySelector("mark[data-highlight-id]");
+      if (!note || !mark || note.offsetParent === null) return null;
+      return { note: note.getBoundingClientRect().top, mark: mark.getBoundingClientRect().top, text: note.textContent };
+    });
+    if (placement) {
+      await ctx.shot("sidenote");
+      if (!placement.text?.includes("Say what the insight is.")) throw new Error(`sidenote shows "${placement.text}"`);
+      if (Math.abs(placement.note - placement.mark) > 6) {
+        throw new Error(`sidenote sits ${Math.round(placement.note - placement.mark)}px from its passage`);
+      }
+    }
   },
 
   async "select-and-copy"(ctx) {

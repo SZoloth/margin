@@ -65,10 +65,11 @@ export function MarginIndicators({
       return;
     }
 
-    const scrollContainer = document.querySelector("[data-scroll-container]");
-    if (!scrollContainer) return;
-    const containerRect = scrollContainer.getBoundingClientRect();
-    const scrollTop = scrollContainer.scrollTop;
+    // Measure from the grid the margin column sits in, so positions stay
+    // right whatever padding the scroll container carries.
+    const grid = editor.view.dom.closest(".reader-grid");
+    if (!grid) return;
+    const gridTop = grid.getBoundingClientRect().top;
 
     // Pre-build note maps to avoid O(H×N) on every scroll frame
     const noteCountByHighlight = new Map<string, number>();
@@ -93,7 +94,7 @@ export function MarginIndicators({
       if (!mark) continue;
 
       const markRect = mark.getBoundingClientRect();
-      const top = markRect.top - containerRect.top + scrollTop;
+      const top = markRect.top - gridTop;
       const latest = latestNoteByHighlight.get(h.id)?.content ?? "";
       newPositions.push({
         highlightId: h.id,
@@ -210,7 +211,12 @@ export function MarginIndicators({
             if (r.top < 72 || r.bottom > window.innerHeight) {
               mark.scrollIntoView({ block: "center", behavior: "instant" });
             }
-            requestAnimationFrame(() => onClickHighlight(pos.highlightId, mark.getBoundingClientRect()));
+            requestAnimationFrame(() => {
+              // The document may have changed in between: re-resolve the mark.
+              if (editor.isDestroyed) return;
+              const current = findMark(editor, pos.highlightId, highlights);
+              if (current?.isConnected) onClickHighlight(pos.highlightId, current.getBoundingClientRect());
+            });
           }}
         >
           <span className="sidenote-text">{pos.latest}</span>

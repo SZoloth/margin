@@ -190,7 +190,10 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
     fileOverrides.get(a.path as string) ??
     (a.path === BROWSER_SAMPLE_PATH && firstRunSample !== null ? firstRunSample : sampleMarkdown),
   open_file_dialog: () => null,
-  save_file: () => undefined,
+  save_file: (a) => {
+    if (typeof a.path === "string" && typeof a.content === "string") fileOverrides.set(a.path, a.content);
+    return undefined;
+  },
   upsert_document: (a) => a.doc ?? sampleDocument,
   rename_file: (a) => a.doc ?? sampleDocument,
 

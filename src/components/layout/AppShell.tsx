@@ -42,6 +42,9 @@ interface AppShellProps {
   pinChrome?: boolean;
 }
 
+// Height of ChromeBar (28px title row + 42px tab row).
+const CHROME_HEIGHT = 70;
+
 export function AppShell({
   children,
   onOpenSettings,
@@ -181,7 +184,7 @@ export function AppShell({
         trailing={readerControls}
       />
 
-      <FindBar editor={editor} isOpen={findBarOpen} onClose={onCloseFindBar} />
+      <FindBar editor={editor} isOpen={findBarOpen} onClose={onCloseFindBar} top={pinChrome ? CHROME_HEIGHT + 12 : 16} />
 
       {welcomeBar}
 
@@ -248,7 +251,13 @@ export function AppShell({
           </div>
         )}
 
-        <div className="h-full overflow-y-auto" data-scroll-container>
+        <div
+          className="h-full overflow-y-auto"
+          data-scroll-container
+          // A pinned chrome bar would cover the document's first lines and
+          // any heading scrolled to the top, so reserve its height.
+          style={pinChrome ? { paddingTop: CHROME_HEIGHT, scrollPaddingTop: CHROME_HEIGHT + 8 } : undefined}
+        >
           {hasContent && (
             <div
               className="reader-grid"
