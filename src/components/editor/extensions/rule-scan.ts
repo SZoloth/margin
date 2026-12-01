@@ -370,13 +370,14 @@ export const RuleScan = Extension.create({
           decorations(state) {
             return ruleScanKey.getState(state)?.set ?? DecorationSet.empty;
           },
-          handleClick(view, pos, event) {
+          handleClick(view, _pos, event) {
             const el = (event.target as HTMLElement).closest?.(".rule-violation") as HTMLElement | null;
             if (!el) return false;
             // Overlapping rules split a span: open the whole match under the click, not the fragment.
+            const start = view.posAtDOM(el, 0);
             const hit = ruleScanKey
               .getState(view.state)
-              ?.matches.find((m) => m.ruleId === el.dataset.ruleId && m.from <= pos && pos <= m.to);
+              ?.matches.find((m) => m.ruleId === el.dataset.ruleId && m.from <= start && start < m.to);
             openRuleCard(view, el, hit);
             return false;
           },

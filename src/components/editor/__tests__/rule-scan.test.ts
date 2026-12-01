@@ -221,6 +221,19 @@ describe("rule matches after an edit, before the next scan", () => {
     editor.destroy();
   });
 
+  it("a click on the second of two adjacent matches opens the second", () => {
+    const editor = editorWithMatches("<p>leverageleverage</p>");
+    const spans = [...editor.view.dom.querySelectorAll(".rule-violation")] as HTMLElement[];
+    const seen: { from: number }[] = [];
+    const listen = (e: Event) => seen.push((e as CustomEvent).detail);
+    window.addEventListener("margin:rule-violation", listen);
+    const boundary = editor.view.posAtDOM(spans[1]!, 0);
+    editor.view.someProp("handleClick", (f) => f(editor.view, boundary, { target: spans[1] } as unknown as MouseEvent));
+    window.removeEventListener("margin:rule-violation", listen);
+    expect(seen[0]!.from).toBe(boundary);
+    editor.destroy();
+  });
+
   it("drops a match whose text was retyped to something of the same length", () => {
     const editor = editorWithMatches("<p>leverage once and leverage twice</p>");
     // "leverage" -> "evaluate": same length, no longer the flagged word.
