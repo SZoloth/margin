@@ -4,9 +4,10 @@ import StarterKit from "@tiptap/starter-kit";
 import {
   RuleScan,
   getRuleScanState,
-  replaceAllRuleMatches,
+  replaceMatches,
   scanDocForRules,
   openRuleCard,
+  setRuleScanFocus,
   setRuleScanLit,
   setRuleScanMatches,
 } from "../extensions/rule-scan";
@@ -184,6 +185,66 @@ describe("RuleScan lit", () => {
     editor.destroy();
   });
 
+  it("replaces only the matches the callback accepts, in one undo step", () => {
+    const editor = new Editor({ extensions: [StarterKit, RuleScan], content: "<p>leverage and delve</p>" });
+    const scan = (d: Parameters<typeof scanDocForRules>[0]) =>
+      scanDocForRules(d, [rule({}), rule({ id: "r2", ruleText: "delve" })]);
+    const count = replaceMatches(editor, scan, (m) => (m.ruleId === "r2" ? "dig" : null));
+    expect(count).toBe(1);
+    expect(editor.getText()).toBe("leverage and dig");
+    expect(replaceMatches(editor, scan, () => null)).toBe(0);
+    editor.destroy();
+  });
+
+  it("skips a match that overlaps an earlier one, and does not mangle the text", () => {
+    const editor = new Editor({ extensions: [StarterKit, RuleScan], content: "<p>ripe mango remains.</p>" });
+    const scan = (d: Parameters<typeof scanDocForRules>[0]) =>
+      scanDocForRules(d, [rule({ id: "a", ruleText: "ripe mango" }), rule({ id: "b", ruleText: "mango" })]);
+    const count = replaceMatches(editor, scan, (m) => (m.ruleId === "a" ? "fruit" : "apple"));
+    expect(count).toBe(1);
+    expect(editor.getText()).toBe("fruit remains.");
+    editor.destroy();
+  });
+
+  it("does nothing in a read-only editor", () => {
+    const editor = new Editor({ extensions: [StarterKit, RuleScan], content: "<p>leverage</p>", editable: false });
+    expect(replaceMatches(editor, (d) => scanDocForRules(d, [rule({})]), () => "use")).toBe(0);
+    expect(editor.getText()).toBe("leverage");
+    editor.destroy();
+  });
+
+  it("undoes the replacements without undoing the typing before them", () => {
+    const editor = new Editor({ extensions: [StarterKit, RuleScan], content: "<p>leverag</p>" });
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, "e");
+    replaceMatches(editor, (d) => scanDocForRules(d, [rule({})]), () => "use");
+    expect(editor.getText()).toBe("use");
+    editor.commands.undo();
+    expect(editor.getText()).toBe("leverage");
+    editor.destroy();
+  });
+
+  it("keeps typing right after the replacements as a separate undo step", () => {
+    const editor = new Editor({ extensions: [StarterKit, RuleScan], content: "<p>leverage</p>" });
+    replaceMatches(editor, (d) => scanDocForRules(d, [rule({})]), () => "use");
+    editor.commands.insertContentAt(editor.state.doc.content.size - 1, "!");
+    editor.commands.undo();
+    expect(editor.getText()).toBe("use");
+    editor.commands.undo();
+    expect(editor.getText()).toBe("leverage");
+    editor.destroy();
+  });
+
+  it("marks the catch the keyboard stepped to, and lets go", () => {
+    const { editor, matches } = scanned();
+    editor.view.dispatch(setRuleScanFocus(editor.state.tr, matches[0]!));
+    const spans = [...editor.view.dom.querySelectorAll(".rule-violation")] as HTMLElement[];
+    expect(spans[0]!.hasAttribute("data-focus")).toBe(true);
+    expect(getRuleScanState(editor.state)!.focus).toEqual({ from: matches[0]!.from, to: matches[0]!.to });
+    editor.view.dispatch(setRuleScanFocus(editor.state.tr, null));
+    expect(editor.view.dom.querySelector("[data-focus]")).toBeNull();
+    editor.destroy();
+  });
+
   it("exposes the matches the margin lays out", () => {
     const { editor, matches } = scanned();
     expect(getRuleScanState(editor.state)!.matches).toEqual(matches);
@@ -248,11 +309,10 @@ describe("rule matches after an edit, before the next scan", () => {
     const editor = editorWithMatches("<p>leverage once and leverage twice</p>");
     editor.view.dispatch(editor.state.tr.insertText("Do not touch ", 1));
 
-    const count = replaceAllRuleMatches(
+    const count = replaceMatches(
       editor,
-      "r1",
       (d) => scanDocForRules(d, [rule({})]),
-      () => "use",
+      (m) => (m.ruleId === "r1" ? "use" : null),
     );
 
     expect(count).toBe(2);

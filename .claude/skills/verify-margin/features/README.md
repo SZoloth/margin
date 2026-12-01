@@ -11,5 +11,7 @@ One file per user-facing feature that `drive.mjs` can drive. Each file says what
 | Learn mode | `learn-mode` | [learn-mode.md](learn-mode.md) |
 | AI tells lens | `ai-tells` | [ai-tells.md](ai-tells.md) |
 | Margin entries: placement, fold, expand | `margin-dense` | [margin-dense.md](margin-dense.md) |
+| Margin modes and the shortcut sheet | `margin-modes` | [margin-modes.md](margin-modes.md) |
+| Catch shortcuts: step, accept, accept all | `catch-shortcuts` | [catch-shortcuts.md](catch-shortcuts.md) |
 
 Not yet mapped: the rules manager in Settings, search, tabs, export, the rule bench. Add a journey before you change one of them.

@@ -10,6 +10,7 @@ import {
   type Room,
 } from "@/lib/sidenote-layout";
 import { cn } from "@/lib/cn";
+import type { MarginMode } from "@/lib/margin-mode";
 import {
   getRuleScanState,
   openRuleCard,
@@ -32,6 +33,8 @@ interface MarginIndicatorsProps {
   onClickHighlight: (highlightId: string, rect: DOMRect) => void;
   /** Highlight whose thread is open — its dot dims so the card is the indicator. */
   activeHighlightId?: string | null;
+  /** All: notes and catches. Notes: only highlights with notes. Off: nothing in the margin. */
+  mode: MarginMode;
   /** Changes when reader typography changes, so marks are re-measured after reflow. */
   layoutKey?: string;
 }
@@ -119,16 +122,18 @@ export function MarginIndicators({
   marginNotes,
   onClickHighlight,
   activeHighlightId,
+  mode,
   layoutKey,
 }: MarginIndicatorsProps) {
   const [anchors, setAnchors] = useState<Anchor[]>([]);
   const [layout, setLayout] = useState<MarginLayout>(EMPTY_LAYOUT);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [litId, setLitId] = useState<string | null>(null);
+  const [focusRange, setFocusRange] = useState<{ from: number; to: number } | null>(null);
 
   const updatePositions = useCallback(() => {
-    if (!editor || editor.isDestroyed) {
-      setAnchors([]);
+    if (!editor || editor.isDestroyed || mode === "off") {
+      setAnchors((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const view = editor.view;
@@ -194,7 +199,7 @@ export function MarginIndicators({
       });
     }
 
-    for (const m of getRuleScanState(editor.state)?.matches ?? []) {
+    for (const m of mode === "all" ? (getRuleScanState(editor.state)?.matches ?? []) : []) {
       try {
         const coords = view.coordsAtPos(m.from, 1);
         const at = view.domAtPos(m.from, 1);
@@ -223,7 +228,7 @@ export function MarginIndicators({
     // Entries a few pixels apart share a line: the earlier passage goes first.
     next.sort((a, b) => (Math.abs(a.top - b.top) < 4 ? a.pos - b.pos : a.top - b.top));
     setAnchors(next);
-  }, [editor, highlights, marginNotes]);
+  }, [editor, highlights, marginNotes, mode]);
 
   const scheduled = useRef(0);
   const scheduleUpdate = useCallback(() => {
@@ -249,6 +254,8 @@ export function MarginIndicators({
       const cur = getRuleScanState(editor.state);
       if (!cur || cur === last) return;
       if (cur.matches !== last?.matches) scheduleUpdate();
+      const f = cur.focus;
+      setFocusRange((prev) => (prev?.from === f?.from && prev?.to === f?.to ? prev : f));
       last = cur;
     };
     if (editor) {
@@ -355,6 +362,36 @@ export function MarginIndicators({
   }, [anchors, expanded]);
 
   const tops = useMemo(() => new Map(layout.placed.map((p) => [p.id, p.top])), [layout]);
+
+  // The keyboard stepped to a catch: open its room if it is folded, then bring its entry into view.
+  const focusedId = useMemo(
+    () =>
+      focusRange
+        ? (anchors.find((a) => a.type === "catch" && a.from === focusRange.from && a.to === focusRange.to)?.id ?? null)
+        : null,
+    [anchors, focusRange],
+  );
+  const scrolledTo = useRef<string | null>(null);
+  const unfoldedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusedId) {
+      scrolledTo.current = null;
+      unfoldedFor.current = null;
+      return;
+    }
+    if (layout.placed.length === 0) return;
+    if (!tops.has(focusedId)) {
+      // Once per stop, so "Show less" afterwards is the reader's call.
+      if (unfoldedFor.current === focusedId) return;
+      unfoldedFor.current = focusedId;
+      const room = anchors.find((a) => a.id === focusedId)?.roomKey;
+      if (room !== undefined) setExpanded((prev) => (prev.has(room) ? prev : new Set(prev).add(room)));
+      return;
+    }
+    if (scrolledTo.current === focusedId) return;
+    scrolledTo.current = focusedId;
+    entryRefs.current.get(focusedId)?.scrollIntoView?.({ block: "nearest" });
+  }, [focusedId, anchors, layout, tops]);
 
   const toggleRoom = (roomKey: string) =>
     setExpanded((prev) => {
@@ -503,6 +540,7 @@ export function MarginIndicators({
               className={cn("sidenote", a.type === "catch" && "sidenote--catch")}
               data-kind={a.kind}
               data-lit={a.id === litId ? "" : undefined}
+            data-focused={a.id === focusedId ? "" : undefined}
               ref={(el) => {
                 if (el) entryRefs.current.set(a.id, el);
                 else entryRefs.current.delete(a.id);

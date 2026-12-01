@@ -1,5 +1,6 @@
 import { Extension } from "@tiptap/core";
 import type { Editor } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { Plugin, PluginKey } from "@tiptap/pm/state";
 import { Decoration, DecorationSet } from "@tiptap/pm/view";
 import type { EditorView } from "@tiptap/pm/view";
@@ -25,6 +26,8 @@ interface RuleScanMeta {
   flash?: { from: number; to: number } | null;
   /** The match whose margin entry the pointer is over. */
   lit?: { from: number; to: number } | null;
+  /** The catch the keyboard has stepped to. */
+  focus?: { from: number; to: number } | null;
 }
 
 type Range = { from: number; to: number };
@@ -35,6 +38,7 @@ interface RuleScanState {
   open: Range | null;
   flash: Range | null;
   lit: Range | null;
+  focus: Range | null;
 }
 
 const ruleScanKey = new PluginKey<RuleScanState>("ruleScan");
@@ -176,6 +180,7 @@ interface DecoState {
   open: Range | null;
   flash: Range | null;
   lit: Range | null;
+  focus: Range | null;
 }
 
 function sameRange(m: Range, r: Range | null): boolean {
@@ -192,6 +197,7 @@ function buildDecorations(state: EditorState, matches: RuleMatch[], s: DecoState
         ...(sameRange(m, s.open) ? { "data-open": "" } : {}),
         ...(sameRange(m, s.flash) ? { "data-flash": "" } : {}),
         ...(sameRange(m, s.lit) ? { "data-lit": "" } : {}),
+        ...(sameRange(m, s.focus) ? { "data-focus": "" } : {}),
       }),
     );
   return DecorationSet.create(state.doc, decos);
@@ -216,27 +222,37 @@ function mapMatches(matches: RuleMatch[], tr: Transaction): RuleMatch[] {
 }
 
 /**
- * Replace every current match of one rule in a single undoable step. Scans
- * the live document rather than trusting ranges captured when a card opened,
- * so an edit in between can't redirect the replacement onto other text.
+ * Replace current matches in a single undoable step. Scans the live document
+ * rather than trusting ranges captured when a card opened, so an edit in
+ * between can't redirect a replacement onto other text. `replacementFor`
+ * returns the new text for a match, or null to leave it alone.
  */
-export function replaceAllRuleMatches(
+export function replaceMatches(
   editor: Editor,
-  ruleId: string,
   scan: (doc: PMNode) => RuleMatch[],
-  replacementFor: (current: string) => string,
+  replacementFor: (match: RuleMatch, current: string) => string | null,
 ): number {
-  const ranges = scan(editor.state.doc)
-    .filter((m) => m.ruleId === ruleId)
-    .sort((a, b) => b.from - a.from);
-  if (ranges.length === 0) return 0;
-  let tr = editor.state.tr;
-  for (const r of ranges) {
-    tr = tr.insertText(replacementFor(tr.doc.textBetween(r.from, r.to, "", "")), r.from, r.to);
+  if (!editor.isEditable) return 0;
+  // Overlapping matches can't both apply: the earlier one (the longer, on a tie) wins and the rest wait for review.
+  const wanted: { m: RuleMatch; next: string }[] = [];
+  let reached = -1;
+  for (const m of scan(editor.state.doc).sort((a, b) => a.from - b.from || b.to - a.to)) {
+    if (m.from < reached) continue;
+    const next = replacementFor(m, editor.state.doc.textBetween(m.from, m.to, "", ""));
+    if (next === null) continue;
+    wanted.push({ m, next });
+    reached = m.to;
   }
+  if (wanted.length === 0) return 0;
+  // Back to front, so earlier ranges keep their positions.
+  // A group of its own, closed on both sides: one Undo gives back the replacements, and neither the typing
+  // before them nor the typing after joins that step.
+  let tr = closeHistory(editor.state.tr);
+  for (const { m, next } of wanted.reverse()) tr = tr.insertText(next, m.from, m.to);
   tr.setMeta("addToHistory", true);
   editor.view.dispatch(tr);
-  return ranges.length;
+  editor.view.dispatch(closeHistory(editor.state.tr));
+  return wanted.length;
 }
 
 /** Dispatch updated matches into the scan plugin. */
@@ -257,6 +273,14 @@ export function setRuleScanLit(tr: Transaction, range: Range | null): Transactio
   return tr.setMeta(ruleScanKey, {
     ...(tr.getMeta(ruleScanKey) ?? {}),
     lit: range ? { from: range.from, to: range.to } : null,
+  } satisfies RuleScanMeta);
+}
+
+/** Step the keyboard's focus to one catch (data-focus); null clears it. */
+export function setRuleScanFocus(tr: Transaction, range: Range | null): Transaction {
+  return tr.setMeta(ruleScanKey, {
+    ...(tr.getMeta(ruleScanKey) ?? {}),
+    focus: range ? { from: range.from, to: range.to } : null,
   } satisfies RuleScanMeta);
 }
 
@@ -336,11 +360,12 @@ export const RuleScan = Extension.create({
         key: ruleScanKey,
         state: {
           init: (_config, state) => ({
-            set: buildDecorations(state, [], { open: null, flash: null, lit: null }),
+            set: buildDecorations(state, [], { open: null, flash: null, lit: null, focus: null }),
             matches: [],
             open: null,
             flash: null,
             lit: null,
+            focus: null,
           }),
           apply(tr, old, _oldState, newState) {
             const meta = tr.getMeta(ruleScanKey) as RuleScanMeta | undefined;
@@ -350,6 +375,7 @@ export const RuleScan = Extension.create({
                 open: "open" in meta ? (meta.open ?? null) : old.open,
                 flash: "flash" in meta ? (meta.flash ?? null) : old.flash,
                 lit: "lit" in meta ? (meta.lit ?? null) : old.lit,
+                focus: "focus" in meta ? (meta.focus ?? null) : old.focus,
               };
               return { ...next, set: buildDecorations(newState, next.matches, next) };
             }
@@ -361,6 +387,7 @@ export const RuleScan = Extension.create({
               open: mapRange(old.open),
               flash: mapRange(old.flash),
               lit: mapRange(old.lit),
+              focus: mapRange(old.focus),
             };
             // Underlines follow the validated matches, so a retyped match loses its underline with its entry.
             return { ...next, set: buildDecorations(newState, next.matches, next) };

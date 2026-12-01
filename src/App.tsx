@@ -9,10 +9,12 @@ import { UIFork } from "uifork";
 const Reader = lazy(() => import("@/components/editor/Reader"));
 import { SelectionToolbar } from "@/components/editor/SelectionToolbar";
 import { ReaderControls } from "@/components/editor/ReaderControls";
+import { MarginModeControl } from "@/components/editor/MarginModeControl";
+import { ShortcutSheet } from "@/components/editor/ShortcutSheet";
+import { useCatches } from "@/components/editor/useCatches";
 import { HighlightThread } from "@/components/editor/HighlightThread";
 import { RuleViolationPopover } from "@/components/editor/RuleViolationPopover";
 import {
-  replaceAllRuleMatches,
   setRuleScanFlash,
   setRuleScanMatches,
   setRuleScanOpen,
@@ -21,6 +23,7 @@ import { scanDocForMatches, tellAsWritingRule, isTellRuleId } from "@/components
 import { ExportAnnotationsPopover } from "@/components/editor/ExportAnnotationsPopover";
 import { useDocument } from "@/hooks/useDocument";
 import { useHighlightShortcut } from "@/hooks/useHighlightShortcut";
+import { useMarginShortcuts } from "@/hooks/useMarginShortcuts";
 import { useAnnotations } from "@/hooks/useAnnotations";
 import { useKeepLocal } from "@/hooks/useKeepLocal";
 import { useFileWatcher } from "@/hooks/useFileWatcher";
@@ -39,6 +42,7 @@ import type { SnapshotData } from "@/hooks/useTabs";
 import { createAnchor, resolveAnchor, buildDocTextMap, docPosToFlat, flatToDocPos } from "@/lib/text-anchoring";
 import { allowedMarkRanges, planHighlightOverlap, collectMarkIdsInRange, rangeFullyMarked } from "@/lib/highlight-ranges";
 import { applyAcceptedCorrection } from "@/lib/apply-accepted-correction";
+import { nextMarginMode } from "@/lib/margin-mode";
 import { saveAndCloseTab } from "@/lib/save-and-close";
 import { restoreHighlightWithNotes } from "@/lib/restore-highlight";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-colors";
@@ -91,20 +95,6 @@ function dispatchPreservingScroll(editor: Editor, tr: Transaction): void {
       el.scrollTop = top;
     });
   }
-}
-
-// Keep the matched text's capitalization when applying a fix —
-// "Leverage" → "Use", not "use".
-function preserveCase(matched: string, replacement: string): string {
-  if (!matched || !replacement) return replacement;
-  if (matched.length > 1 && matched === matched.toUpperCase()) {
-    return replacement.toUpperCase();
-  }
-  const first = matched[0];
-  if (first && first === first.toUpperCase() && first !== first.toLowerCase()) {
-    return replacement.charAt(0).toUpperCase() + replacement.slice(1);
-  }
-  return replacement;
 }
 
 export default function App() {
@@ -875,6 +865,35 @@ export default function App() {
   writingRulesRef.current = writingRules;
   const aiTellsRef = useRef(settings.aiTells);
   aiTellsRef.current = settings.aiTells;
+  const setMarginMode = useCallback((mode: typeof settings.marginMode) => setSetting("marginMode", mode), [setSetting]);
+  const catches = useCatches({
+    editor,
+    rulesRef: writingRulesRef,
+    aiTellsRef,
+    marginMode: settings.marginMode,
+    setMarginMode,
+  });
+  const [showShortcuts, setShowShortcuts] = useState(false);
+  useMarginShortcuts((shortcut) => {
+    if (shortcut === "shortcut-sheet") {
+      setShowShortcuts((open) => !open);
+      return true;
+    }
+    if (showShortcuts) return false;
+    switch (shortcut) {
+      case "cycle-mode":
+        setMarginMode(nextMarginMode(settings.marginMode));
+        return true;
+      case "next-catch":
+        return catches.step(1);
+      case "prev-catch":
+        return catches.step(-1);
+      case "accept-catch":
+        return catches.acceptFocused();
+      case "accept-all":
+        return catches.acceptAll();
+    }
+  }, !showSettings && !learn);
   useEffect(() => {
     let cancelled = false;
     getWritingRules()
@@ -1927,6 +1946,7 @@ export default function App() {
               Learn
             </button>
           )}
+          <MarginModeControl mode={settings.marginMode} onChange={setMarginMode} />
           <ReaderControls settings={settings} setSetting={setSetting} />
         </div>
         )
@@ -1944,6 +1964,7 @@ export default function App() {
                 setAutoFocusNew(true);
               }}
               activeHighlightId={focusHighlightId}
+              mode={settings.marginMode}
               layoutKey={`${settings.fontFamily}|${settings.fontSize}|${settings.lineSpacing}|${settings.readerWidth}`}
             />
             <MinimapRail
@@ -2079,6 +2100,8 @@ export default function App() {
         );
       })()}
 
+      {showShortcuts && <ShortcutSheet onClose={() => setShowShortcuts(false)} />}
+
       {rulePopover && (
         <RuleViolationPopover
           rule={rulePopover.rule}
@@ -2090,40 +2113,13 @@ export default function App() {
           allRanges={rulePopover.allRanges}
           // A tell's fix is advice ("cut it"), not replacement text.
           onApply={isTellRuleId(rulePopover.rule.id) ? undefined : (from, to, replacement) => {
-            const ed = editorRef.current;
-            if (!ed || ed.isDestroyed) return;
-            // Apply only if the flagged text still sits at the same range —
-            // otherwise the card's MutationObserver will close it anyway.
-            const current = ed.state.doc.textBetween(from, to, "", "");
-            if (current !== rulePopover.matched) {
-              setRulePopover(null);
-              return;
-            }
-            const fixed = preserveCase(rulePopover.matched, replacement);
-            ed.chain().focus().insertContentAt({ from, to }, fixed).run();
-            const rescan = setRuleScanMatches(
-              ed.state.tr,
-              scanDocForMatches(ed.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current }),
-            );
-            rescan.setMeta("addToHistory", false);
-            ed.view.dispatch(rescan);
+            // Applies only if the flagged text still sits at the same range —
+            // otherwise the card's MutationObserver would close it anyway.
+            catches.applyFix(from, to, rulePopover.matched, replacement);
             setRulePopover(null);
           }}
           onApplyAll={isTellRuleId(rulePopover.rule.id) ? undefined : (replacement) => {
-            const ed = editorRef.current;
-            if (!ed || ed.isDestroyed) return;
-            replaceAllRuleMatches(
-              ed,
-              rulePopover.rule.id,
-              (d) => scanDocForMatches(d, writingRulesRef.current, { aiTells: aiTellsRef.current }),
-              (current) => preserveCase(current, replacement),
-            );
-            const rescan = setRuleScanMatches(
-              ed.state.tr,
-              scanDocForMatches(ed.state.doc, writingRulesRef.current, { aiTells: aiTellsRef.current }),
-            );
-            rescan.setMeta("addToHistory", false);
-            ed.view.dispatch(rescan);
+            catches.applyRule(rulePopover.rule.id, replacement);
             setRulePopover(null);
           }}
           onClose={() => {

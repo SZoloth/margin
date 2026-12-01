@@ -363,5 +363,4 @@ Sam used the 1.20 release and still disliked it. A stripped-down Tauri build and
 
 ### Not done yet
 
-Landed first: flat marks (highlight bands and plain underlines). Landing next in the same branch: rule catches in the margin with the priority fold, the All/Notes/Off modes, and the catch shortcuts. Narrow windows still fall back to dots; the prototype's fold-under-the-paragraph pattern (from Tufte-CSS) is the next step. The title bar stays as it is for now.
-
+Checked in Chromium against the browser stubs (light and dark) with the `never-write-this`, `highlight-and-note`, `highlight-only`, `margin-dense`, `margin-modes` and `catch-shortcuts` journeys. Not yet seen in the Tauri WebKit view on Sam's Mac. Narrow windows still fall back to dots; the prototype's fold-under-the-paragraph pattern (from Tufte-CSS) is the next step. Rooms are top-level blocks, so every item of a list shares one room. Accept all and the card's Replace all read the same scan, which stops at 200 matches. Two rules flagging one passage are one stop for ⌘' and ⌘⏎ applies the first replacement on offer. The title bar stays as it is for now.

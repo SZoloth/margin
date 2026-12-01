@@ -392,6 +392,82 @@ const journeys = {
     if (closed.shown >= closed.total) throw new Error("Show less did not fold the room again");
   },
 
+  async "margin-modes"(ctx) {
+    const { page } = ctx;
+    await replaceDocument(page, "Modes", [DENSE]);
+    await addNote(ctx, "quarterly roadmap", "Name the decision this roadmap serves.");
+    const body = () => page.locator(".ProseMirror p").first().boundingBox();
+    const mode = () => page.evaluate(() => document.documentElement.dataset.marginMode);
+    const before = await body();
+
+    const all = await readMargin(page);
+    await ctx.shot("all");
+    if (!all.kinds.includes("note") || !all.kinds.some((k) => k !== "note")) throw new Error(`All should show the note and catches: ${JSON.stringify(all.kinds)}`);
+
+    await page.keyboard.press("Control+Meta+m");
+    await page.waitForTimeout(250);
+    const notes = await readMargin(page);
+    await ctx.shot("notes");
+    if ((await mode()) !== "notes") throw new Error(`Ctrl+Cmd+M did not move to Notes (mode ${await mode()})`);
+    if (notes.kinds.length !== 1 || notes.kinds[0] !== "note") throw new Error(`Notes should show only the note: ${JSON.stringify(notes.kinds)}`);
+
+    await page.keyboard.press("Control+Meta+m");
+    await page.waitForTimeout(250);
+    const off = await readMargin(page);
+    await ctx.shot("off");
+    if ((await mode()) !== "off") throw new Error(`Ctrl+Cmd+M did not move to Off (mode ${await mode()})`);
+    if (off.shown !== 0 || off.chips.length) throw new Error(`Off should show nothing: ${off.shown} entries, chips ${JSON.stringify(off.chips)}`);
+    const dots = await page.locator(".margin-indicator").count();
+    if (dots !== 0) throw new Error(`Off still draws ${dots} dots`);
+    const after = await body();
+    if (!before || !after || Math.abs(before.x - after.x) > 0.5 || Math.abs(before.y - after.y) > 0.5 || Math.abs(before.width - after.width) > 0.5) {
+      throw new Error(`text moved between modes: ${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+    }
+
+    await page.mouse.move(720, 4); // the toolbar shows when the pointer reaches the top edge
+    await page.getByRole("radio", { name: "All" }).click();
+    await page.waitForTimeout(250);
+    if ((await mode()) !== "all") throw new Error("the All segment did not restore the margin");
+    const back = await readMargin(page);
+    if (back.shown < 2) throw new Error("the margin did not come back");
+
+    await page.locator(".ProseMirror").click();
+    await page.keyboard.press(`${MOD}+/`);
+    const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+    await sheet.waitFor();
+    await ctx.shot("shortcut-sheet");
+    await page.keyboard.press("Escape");
+    await sheet.waitFor({ state: "detached" });
+  },
+
+  async "catch-shortcuts"(ctx) {
+    const { page } = ctx;
+    await replaceDocument(page, "Catches", ["We should leverage the plan before we leverage the budget."]);
+    const text = () => page.locator(".ProseMirror p").first().innerText();
+    await page.keyboard.press(`${MOD}+'`);
+    await page.waitForTimeout(200);
+    const focus = await page.evaluate(() => ({
+      mark: document.querySelector(".rule-violation[data-focus]")?.textContent ?? null,
+      entry: document.querySelector(".sidenote[data-focused]")?.textContent ?? null,
+    }));
+    await ctx.shot("focused");
+    if (focus.mark !== "leverage") throw new Error(`Cmd+' did not focus a catch: ${JSON.stringify(focus)}`);
+    if (!focus.entry?.includes("leverage")) throw new Error(`the focused catch has no ringed margin entry: ${JSON.stringify(focus)}`);
+
+    await page.keyboard.press(`${MOD}+Enter`);
+    await page.waitForTimeout(300);
+    const one = await text();
+    await ctx.shot("accepted");
+    if (!one.startsWith("We should use the plan before we leverage")) throw new Error(`Cmd+Enter did not replace the focused catch: ${one}`);
+    const next = await page.evaluate(() => document.querySelector(".rule-violation[data-focus]")?.textContent ?? null);
+    if (next !== "leverage") throw new Error(`focus did not move on to the next catch (${next})`);
+
+    await page.keyboard.press(`${MOD}+Alt+Enter`);
+    await page.waitForTimeout(300);
+    const all = await text();
+    if (all.includes("leverage")) throw new Error(`Cmd+Alt+Enter left a catch behind: ${all}`);
+  },
+
   async "highlight-only"(ctx) {
     const bar = await selectionToolbar(ctx.page, "fast-paced landscape");
     await bar.getByRole("button", { name: "Highlight" }).click();

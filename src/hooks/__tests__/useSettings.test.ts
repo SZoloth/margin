@@ -33,6 +33,7 @@ const DEFAULTS = {
   readerWidth: "default",
   defaultHighlightColor: "yellow",
   aiTells: true,
+  marginMode: "all",
 };
 
 describe("useSettings", () => {
@@ -99,6 +100,29 @@ describe("useSettings", () => {
       const fontSize = document.documentElement.style.getPropertyValue("--reader-font-size");
       expect(fontSize).toBe("1.25rem");
       expect(fontSize).not.toBe("1.125rem"); // Not the default value
+    });
+  });
+
+  describe("margin mode", () => {
+    it("persists the mode and tells CSS through data-margin-mode", () => {
+      const { result } = renderHook(() => useSettings());
+      expect(document.documentElement.getAttribute("data-margin-mode")).toBe("all");
+
+      act(() => {
+        result.current.setSetting("marginMode", "notes");
+      });
+
+      expect(JSON.parse(localStorage.getItem("margin-settings")!).marginMode).toBe("notes");
+      expect(document.documentElement.getAttribute("data-margin-mode")).toBe("notes");
+
+      const reopened = renderHook(() => useSettings());
+      expect(reopened.result.current.settings.marginMode).toBe("notes");
+    });
+
+    it("ignores a stored mode it does not know", () => {
+      localStorage.setItem("margin-settings", JSON.stringify({ marginMode: "sideways" }));
+      const { result } = renderHook(() => useSettings());
+      expect(result.current.settings.marginMode).toBe("all");
     });
   });
 
