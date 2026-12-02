@@ -169,10 +169,40 @@ const isFresh = () =>
   typeof location !== "undefined" && new URLSearchParams(location.search).has("fresh");
 const writingRules: StubRule[] = isFresh() ? [] : FIXTURE_RULES.map((r) => ({ ...r }));
 
+// Files the browser can "find on disk", so a second document can open and join
+// the queue: type part of a name into the palette.
+const FIXTURE_FILES = [
+  {
+    path: "/mock/documents/2026-11-24-priya-reply.md",
+    filename: "2026-11-24-priya-reply.md",
+    content: "# Reply to Priya\n\nThanks for sending the draft over. Two notes before Thursday.\n\nFirst, the pricing page needs one sentence about who it is for.\n",
+  },
+  {
+    path: "/mock/documents/UI-audit.md",
+    filename: "UI-audit.md",
+    content: "# UI audit\n\nTwelve screens, three patterns for the same confirmation. Pick one.\n",
+  },
+  {
+    path: "/mock/documents/holiday-sale-plan.md",
+    filename: "holiday-sale-plan.md",
+    content: "# Holiday sale plan\n\nOne email, one landing page, one discount. Nothing else ships that week.\n",
+  },
+  {
+    path: "/mock/documents/TEARDOWN.md",
+    filename: "TEARDOWN.md",
+    content: "# Teardown\n\nWhat the onboarding gets right: it asks one question and shows the answer immediately.\n",
+  },
+];
+
 // Dev tooling can rewrite a file's on-disk content to simulate an external
 // edit: `window.__marginSetFile(path, text)` then emit "file-changed".
 const fileOverrides = new Map<string, string>();
+const missingFiles = new Set<string>();
 if (typeof window !== "undefined") {
+  // `window.__marginRemoveFile(path)` makes read_file fail for it, as if it were moved on disk.
+  (window as unknown as { __marginRemoveFile: (p: string) => void }).__marginRemoveFile = (p) => {
+    missingFiles.add(p);
+  };
   (window as unknown as { __marginSetFile: (p: string, t: string) => void }).__marginSetFile = (p, t) => {
     fileOverrides.set(p, t);
   };
@@ -186,9 +216,14 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
   drain_pending_open_files: () => [],
 
   // --- File ops -------------------------------------------------------------
-  read_file: (a) =>
-    fileOverrides.get(a.path as string) ??
-    (a.path === BROWSER_SAMPLE_PATH && firstRunSample !== null ? firstRunSample : sampleMarkdown),
+  read_file: (a) => {
+    if (missingFiles.has(a.path as string)) throw new Error(`No such file: ${String(a.path)}`);
+    return (
+      fileOverrides.get(a.path as string) ??
+      FIXTURE_FILES.find((f) => f.path === a.path)?.content ??
+      (a.path === BROWSER_SAMPLE_PATH && firstRunSample !== null ? firstRunSample : sampleMarkdown)
+    );
+  },
   open_file_dialog: () => null,
   save_file: (a) => {
     if (typeof a.path === "string" && typeof a.content === "string") fileOverrides.set(a.path, a.content);
@@ -279,7 +314,14 @@ const handlers: Record<string, (args: Record<string, unknown>) => unknown> = {
 
   // --- Search (empty) -------------------------------------------------------
   search_documents: () => [],
-  search_files_on_disk: () => [],
+  search_files_on_disk: (a) => {
+    const query = String(a.query ?? "").toLowerCase();
+    return FIXTURE_FILES.filter((f) => f.filename.toLowerCase().includes(query)).map((f) => ({
+      path: f.path,
+      filename: f.filename,
+      snippet: null,
+    }));
+  },
   index_document: () => undefined,
   remove_document_index: () => undefined,
 
