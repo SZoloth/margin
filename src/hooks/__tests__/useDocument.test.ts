@@ -343,3 +343,41 @@ describe("useDocument — saves write exactly what the editor holds", () => {
     expect(result.current.isDirty).toBe(true);
   });
 });
+
+describe("useDocument — recording a keep-local article without showing it", () => {
+  const article = {
+    id: "listed-id",
+    source: "keep-local" as const,
+    file_path: null,
+    keep_local_id: "kl-1",
+    title: "Article",
+    author: null,
+    url: null,
+    word_count: 9,
+    last_opened_at: 1,
+    created_at: 1,
+  };
+
+  it("leaves the reader alone and hands back the saved document", async () => {
+    const { result } = renderHook(() => useDocument());
+    let saved: unknown;
+    await act(async () => {
+      saved = await result.current.loadKeepLocalDocument(article);
+    });
+    expect(saved).toEqual(article);
+    expect(result.current.currentDoc).toBeNull();
+    expect(result.current.content).toBe("");
+  });
+
+  it("reuses the id an article was first opened under", async () => {
+    const { result } = renderHook(() => useDocument());
+    await act(async () => {
+      await result.current.loadKeepLocalDocument({ ...article, id: "first-id" });
+    });
+    let again: { id: string } | undefined;
+    await act(async () => {
+      again = await result.current.loadKeepLocalDocument(article);
+    });
+    expect(again?.id).toBe("first-id");
+  });
+});

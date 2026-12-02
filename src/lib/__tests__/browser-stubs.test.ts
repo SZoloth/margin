@@ -317,3 +317,13 @@ describe("browser stub files", () => {
     expect(seen).toEqual([{ event: "file-changed", payload: { path: "/x.md" } }]);
   });
 });
+
+describe("browser mock files on disk", () => {
+  it("finds fixture files by name and reads their own content, so a second document can open", async () => {
+    const found = (await mockInvoke("search_files_on_disk", { query: "priya", limit: 8 })) as { path: string; filename: string }[];
+    expect(found.map((f) => f.filename)).toEqual(["2026-11-24-priya-reply.md"]);
+    const text = await mockInvoke("read_file", { path: found[0]!.path });
+    expect(text).toContain("# Reply to Priya");
+    expect(await mockInvoke("search_files_on_disk", { query: "no-such-file", limit: 8 })).toEqual([]);
+  });
+});

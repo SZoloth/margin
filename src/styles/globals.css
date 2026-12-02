@@ -3,7 +3,7 @@
 @import "./editor.css";
 @import "./annotations.css";
 @import "./interactions.css";
-@import "./tabs.css";
+@import "./titlebar.css";
 @import "./toc.css";
 @import "./diff.css";
 @import "./learn.css";
@@ -151,14 +151,6 @@
   --color-severity-nice-to-fix-bg: #243b28;
   --color-severity-nice-to-fix-text: #8aad7a;
   --color-severity-nice-to-fix-border: #305c38;
-}
-
-/* Chrome bar tab hover — show close button on hover */
-.chrome-tab-item:hover .chrome-tab-close {
-  opacity: 1 !important;
-}
-.chrome-tab-item:hover .chrome-tab-dirty {
-  display: none;
 }
 
 body {

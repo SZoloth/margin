@@ -5,6 +5,7 @@ import { Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
 import type { Highlight, MarginNote } from "@/types/annotations";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-colors";
 import { canNeverWrite } from "@/lib/sample-document";
+import { tooltip } from "@/lib/commands";
 
 interface HighlightThreadProps {
   highlight: Highlight;
@@ -565,7 +566,7 @@ export function HighlightThread({
               className="thread-colors"
               role="radiogroup"
               aria-label="Highlight color"
-              title="Cycle color: ⌘."
+              title={tooltip("cycle-color", "Cycle color")}
             >
               {HIGHLIGHT_COLORS.map((c) => (
                 <button

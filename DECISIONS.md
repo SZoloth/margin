@@ -364,3 +364,25 @@ Sam used the 1.20 release and still disliked it. A stripped-down Tauri build and
 ### Not done yet
 
 Checked in Chromium against the browser stubs (light and dark) with the `never-write-this`, `highlight-and-note`, `highlight-only`, `margin-dense`, `margin-modes` and `catch-shortcuts` journeys. Not yet seen in the Tauri WebKit view on Sam's Mac. Narrow windows still fall back to dots; the prototype's fold-under-the-paragraph pattern (from Tufte-CSS) is the next step. Rooms are top-level blocks, so every item of a list shares one room. Accept all and the card's Replace all read the same scan, which stops at 200 matches. Two rules flagging one passage are one stop for ⌘' and ⌘⏎ applies the first replacement on offer. The title bar stays as it is for now.
+
+## ADR-015: One document and a queue, with one palette
+
+**Date:** 2026-12-01 · **Status:** Accepted (Sam's direction after the tabs prototypes)
+
+### Context
+
+The tab strip hid behind a hover zone, covered the first lines of the document when it slid down, and showed raw file names in tabs that ran under the + button. Four boxed controls (+, Learn, the margin mode, Aa) shared the row. Sam said Margin only needs one document open at a time, and asked for a queue and for the shortcuts to be discoverable.
+
+### Decision
+
+- **One titlebar row, always visible, 38px.** It holds the traffic lights, the document's readable title (date prefix and extension dropped, shouted words lowered, articles untouched) with a "N up next" count, a + button, and a View menu. The reader sits below it, so nothing overlays the text. The hover reveal is gone. External-edit review actions sit in this row while edits wait; the old pinned tab row supersedes the note in ADR-013.
+- **The open tabs are the queue**, in their stored order. Up next is the queue read on from the current document, wrapping round (`queueView`). ⌘W is "done, next": it closes the current document and opens the next in Up next (`nextAfterDone`), so closing the last tab wraps to the first. ⌘1 is the current document, ⌘2 the first in Up next. Tab persistence is unchanged.
+- **The queue lives in ⌘K**, the existing command palette, which becomes the one omnibar: Now reading, Up next (⌥↑↓ reorder, ⌘⌫ remove), Actions, Recent files, plus file search. A click on the title opens it with Up next selected. A separate ⌘P popover was built and dropped, and so was a ⌘P alias; the second surface was not worth the second key.
+- **One command registry** (`src/lib/commands.ts`) supplies the palette's actions, the ⌘/ sheet and the tooltips, and a test holds its keys to the margin shortcut handler. A new command or key goes there once.
+- **Opening a file adds it to the queue.** ⌘O, the + button and the palette no longer replace the current tab. ⌘↵ on a file adds it without opening it.
+- **The File menu's ⌘W belongs to "Done, Next".** The predefined close-window item took ⌘W before the page saw it. Closing the window moves to ⌘⇧W.
+
+### Not done yet
+
+Checked in Chromium against the browser stubs. The native menu change and the traffic-light position in the 38px row need a look in the real app.
+

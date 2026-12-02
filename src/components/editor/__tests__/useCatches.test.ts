@@ -152,3 +152,15 @@ describe("useCatches", () => {
     expect(ed.state.doc.textBetween(ed.state.selection.from - 3, ed.state.selection.from)).toBe("use");
   });
 });
+
+describe("useCatches while another document loads", () => {
+  it("applies nothing once the editor is locked", () => {
+    const { ed, catches } = setup("<p>we leverage it</p>", [rule()]);
+    catches.step(1);
+    ed.setEditable(false, false);
+    expect(catches.acceptFocused()).toBe(false);
+    expect(catches.acceptAll()).toBe(false);
+    catches.applyRule("r1", "use");
+    expect(ed.state.doc.textContent).toBe("we leverage it");
+  });
+});

@@ -32,6 +32,8 @@ export function OnboardingToast({ message, duration = 5000, onDismiss }: Onboard
 
   return (
     <div
+      role="status"
+      aria-live="polite"
       style={{
         position: "fixed",
         bottom: 32,

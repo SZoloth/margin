@@ -35,6 +35,10 @@ export interface UseDocumentReturn {
   isLoading: boolean;
   openFile: () => Promise<void>;
   openFilePath: (path: string) => Promise<void>;
+  /** Read a file and record it as a document without opening it. Rejects when the file cannot be read. */
+  loadFileDocument: (path: string) => Promise<{ doc: Document; content: string }>;
+  /** Record a keep-local article as a document without showing it. Rejects when it cannot be saved. */
+  loadKeepLocalDocument: (doc: Document) => Promise<Document>;
   openRecentDocument: (doc: Document) => Promise<void>;
   openKeepLocalArticle: (doc: Document, markdown: string) => Promise<void>;
   /** Resolves false when the write failed; the document stays dirty. */
@@ -208,30 +212,33 @@ export function useDocument(): UseDocumentReturn {
     }
   }, [currentDoc, refreshRecentDocs]);
 
+  /** Read a file and record it as a document, without opening it. */
+  const loadFileDocument = useCallback(async (path: string): Promise<{ doc: Document; content: string }> => {
+    const fileContent = await readFile(path);
+    const now = Date.now();
+    const existing = currentDoc?.file_path === path
+      ? currentDoc
+      : fileDocMapRef.current.get(path);
+
+    const doc: Document = {
+      id: existing?.id ?? crypto.randomUUID(),
+      source: "file",
+      file_path: path,
+      keep_local_id: null,
+      title: basename(path),
+      author: null,
+      url: null,
+      word_count: countWords(fileContent),
+      last_opened_at: existing?.last_opened_at ?? now,
+      created_at: existing?.created_at ?? now,
+    };
+    return { doc: await upsertDocument(doc), content: fileContent };
+  }, [currentDoc]);
+
   const openFilePath = useCallback(async (path: string) => {
     try {
       setIsLoading(true);
-      const fileContent = await readFile(path);
-      const title = basename(path);
-      const now = Date.now();
-      const existing = currentDoc?.file_path === path
-        ? currentDoc
-        : fileDocMapRef.current.get(path);
-
-      const doc: Document = {
-        id: existing?.id ?? crypto.randomUUID(),
-        source: "file",
-        file_path: path,
-        keep_local_id: null,
-        title,
-        author: null,
-        url: null,
-        word_count: countWords(fileContent),
-        last_opened_at: existing?.last_opened_at ?? now,
-        created_at: existing?.created_at ?? now,
-      };
-
-      const saved = await upsertDocument(doc);
+      const { doc: saved, content: fileContent } = await loadFileDocument(path);
 
       setFilePath(path);
       setContentState(fileContent);
@@ -243,7 +250,7 @@ export function useDocument(): UseDocumentReturn {
     } finally {
       setIsLoading(false);
     }
-  }, [currentDoc, refreshRecentDocs]);
+  }, [loadFileDocument, refreshRecentDocs]);
 
   const openRecentDocument = useCallback(async (recentDoc: Document) => {
     // Skip if already viewing this document
@@ -272,24 +279,28 @@ export function useDocument(): UseDocumentReturn {
     // keep-local docs need external content fetch — handled by App.tsx
   }, [currentDoc, refreshRecentDocs]);
 
+  const loadKeepLocalDocument = useCallback(async (docRecord: Document): Promise<Document> => {
+    // Reuse existing document ID if this keep-local article was opened before
+    const existingDoc = docRecord.keep_local_id
+      ? keepLocalDocMapRef.current.get(docRecord.keep_local_id)
+      : null;
+
+    const finalDoc: Document = existingDoc
+      ? { ...existingDoc, word_count: docRecord.word_count }
+      : docRecord;
+
+    const saved = await upsertDocument(finalDoc);
+
+    // Cache for future lookups
+    if (saved.keep_local_id) {
+      keepLocalDocMapRef.current.set(saved.keep_local_id, saved);
+    }
+    return saved;
+  }, []);
+
   const openKeepLocalArticle = useCallback(async (docRecord: Document, markdown: string) => {
     try {
-      // Reuse existing document ID if this keep-local article was opened before
-      const existingDoc = docRecord.keep_local_id
-        ? keepLocalDocMapRef.current.get(docRecord.keep_local_id)
-        : null;
-
-      const finalDoc: Document = existingDoc
-        ? { ...existingDoc, word_count: docRecord.word_count }
-        : docRecord;
-
-      const saved = await upsertDocument(finalDoc);
-
-      // Cache for future lookups
-      if (saved.keep_local_id) {
-        keepLocalDocMapRef.current.set(saved.keep_local_id, saved);
-      }
-
+      const saved = await loadKeepLocalDocument(docRecord);
       setFilePath(null);
       setContentState(markdown);
       setCurrentDoc(saved);
@@ -298,7 +309,7 @@ export function useDocument(): UseDocumentReturn {
     } catch (err) {
       reportError(`Could not open "${docRecord.title ?? "article"}"`, err);
     }
-  }, [refreshRecentDocs]);
+  }, [loadKeepLocalDocument, refreshRecentDocs]);
 
   const renameDocFile = useCallback(async (targetDoc: Document, newName: string) => {
     if (!targetDoc.file_path) return;
@@ -407,7 +418,9 @@ export function useDocument(): UseDocumentReturn {
     isLoading,
     openFile,
     openFilePath,
+    loadFileDocument,
     openRecentDocument,
+    loadKeepLocalDocument,
     openKeepLocalArticle,
     saveCurrentFile,
     saveFileContent: writeToDisk,

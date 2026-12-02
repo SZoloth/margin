@@ -152,7 +152,7 @@ pub fn run() {
             let pool = db::migrations::init_db()?;
             app.manage(pool);
 
-            // Clear native window title in debug builds (title is rendered in ChromeBar)
+            // Clear native window title in debug builds (the titlebar draws the document's title)
             #[cfg(debug_assertions)]
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.set_title("");
@@ -165,6 +165,15 @@ pub fn run() {
                 .build(app)?;
             let open_item = MenuItemBuilder::with_id("open-file", "Open…")
                 .accelerator("Cmd+O")
+                .build(app)?;
+            // ⌘W is "done, next" in the frontend. The predefined close-window item
+            // would take the key before the webview sees it, so closing the window
+            // moves to ⌘⇧W.
+            let done_item = MenuItemBuilder::with_id("done-next", "Done, Next")
+                .accelerator("Cmd+W")
+                .build(app)?;
+            let close_window_item = MenuItemBuilder::with_id("close-window", "Close Window")
+                .accelerator("Cmd+Shift+W")
                 .build(app)?;
             let export_item =
                 MenuItemBuilder::with_id("export-annotations", "Export Annotations…")
@@ -198,7 +207,8 @@ pub fn run() {
                 .separator()
                 .item(&export_item)
                 .separator()
-                .close_window()
+                .item(&done_item)
+                .item(&close_window_item)
                 .build()?;
             let edit_menu = SubmenuBuilder::new(app, "Edit")
                 .undo()
@@ -226,6 +236,12 @@ pub fn run() {
                 .build()?;
             app.set_menu(menu)?;
             app.on_menu_event(|app_handle, event| {
+                if event.id().as_ref() == "close-window" {
+                    if let Some(window) = app_handle.get_webview_window("main") {
+                        let _ = window.close();
+                    }
+                    return;
+                }
                 let _ = app_handle.emit("menu-action", event.id().as_ref());
             });
 

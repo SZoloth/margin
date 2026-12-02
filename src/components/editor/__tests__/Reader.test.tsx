@@ -231,3 +231,37 @@ describe("Reader — formatting is an edit", () => {
     expect(onDirtyEdit).toHaveBeenCalled();
   });
 });
+
+describe("Reader — locked while another document loads", () => {
+  async function mount(props: { locked?: boolean; readOnly?: boolean }) {
+    let editorRef: Editor | null = null;
+    const view = render(
+      <Reader content="we leverage it" onUpdate={() => {}} isLoading={false} onEditorReady={(ed) => { editorRef = ed; }} {...props} />,
+    );
+    await waitFor(() => { expect(editorRef).toBeTruthy(); });
+    const again = (next: { locked?: boolean; readOnly?: boolean }) =>
+      view.rerender(
+        <Reader content="we leverage it" onUpdate={() => {}} isLoading={false} onEditorReady={(ed) => { editorRef = ed; }} {...next} />,
+      );
+    return { editor: editorRef!, rerender: again };
+  }
+
+  it("makes the editor itself read-only, so programmatic edits are refused too", async () => {
+    const { editor, rerender } = await mount({});
+    expect(editor.isEditable).toBe(true);
+    await act(async () => rerender({ locked: true }));
+    expect(editor.isEditable).toBe(false);
+    await act(async () => rerender({ locked: false }));
+    expect(editor.isEditable).toBe(true);
+  });
+
+  it("stays read-only while a diff review is open, and after the lock lifts", async () => {
+    const { editor, rerender } = await mount({ readOnly: true });
+    expect(editor.isEditable).toBe(false);
+    await act(async () => rerender({ readOnly: true, locked: true }));
+    await act(async () => rerender({ readOnly: true, locked: false }));
+    expect(editor.isEditable).toBe(false);
+    await act(async () => rerender({ readOnly: false }));
+    expect(editor.isEditable).toBe(true);
+  });
+});

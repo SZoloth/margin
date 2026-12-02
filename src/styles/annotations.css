@@ -217,7 +217,7 @@
    document-relative annotation positions plus a current-viewport thumb. */
 .minimap-rail {
   position: fixed;
-  top: 72px;
+  top: calc(var(--titlebar-height) + 12px);
   bottom: 24px;
   right: 2px;
   width: 14px;

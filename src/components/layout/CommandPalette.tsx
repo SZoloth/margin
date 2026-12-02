@@ -1,9 +1,14 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Document } from "@/types/document";
+import type { Tab, TabId } from "@/types/tab";
 import { useAnimatedPresence } from "@/hooks/useAnimatedPresence";
 import { reportError } from "@/lib/error-bus";
 import { openFileDialog } from "@/lib/tauri-commands";
+import { paletteCommands, type Command, type CommandContext } from "@/lib/commands";
+import type { MarginMode } from "@/lib/margin-mode";
+import { queueView, swapInQueue } from "@/lib/queue";
+import { readableTitle } from "@/lib/readable-title";
 
 interface FileResult {
   path: string;
@@ -20,29 +25,45 @@ interface FtsResult {
   filePath?: string | null;
 }
 
-interface Action {
-  id: string;
-  label: string;
-  shortcut: string[];
-  onAction: () => void;
-}
-
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
-  openForNewTab?: boolean;
+  /** Where the selection starts: the first Up next row (the title button), the first recent file or Browse files (Open, ⌘O), or the top row. */
+  landOn?: "queue" | "files";
+  tabs: Tab[];
+  activeTabId: TabId | null;
   recentDocs: Document[];
-  onSelectRecentDoc: (doc: Document, newTab: boolean) => void;
-  onOpenFilePath: (path: string, newTab: boolean) => void;
+  onSelectTab: (id: TabId) => void;
+  onRemoveTab: (id: TabId) => void;
+  onReorderTabs: (fromIndex: number, toIndex: number) => void;
+  onSelectRecentDoc: (doc: Document) => void;
+  onOpenFilePath: (path: string) => void;
+  onAddToQueue: (path: string) => void;
+  marginMode: MarginMode;
+  onSetMarginMode: (mode: MarginMode) => void;
   onExport?: () => void;
   onOpenSettings: () => void;
   onOpenRules?: () => void;
-  onCloseTab?: () => void;
+  onDone?: () => void;
   onOpenFind?: () => void;
   onLearn?: () => void;
+  onShowShortcuts?: () => void;
 }
 
-type Column = "files" | "actions";
+type Row =
+  | { kind: "now"; key: string; tab: Tab }
+  | { kind: "queue"; key: string; tab: Tab }
+  | { kind: "action"; key: string; command: Command }
+  | { kind: "recent"; key: string; doc: Document }
+  | { kind: "match"; key: string; result: FtsResult }
+  | { kind: "file"; key: string; file: FileResult };
+
+interface Section {
+  label: string;
+  rows: Row[];
+  /** Shown under the label when there are no rows. */
+  empty?: string;
+}
 
 // FTS snippets arrive with <mark> tags around matches — everything else is
 // raw document text and must be escaped before it becomes HTML.
@@ -68,108 +89,315 @@ function fuzzyMatch(query: string, text: string): boolean {
   return qi === q.length;
 }
 
-function ShortcutBadge({ keys }: { keys: string[] }) {
+/** 0 starts with the query, 1 contains it, 2 matches letter by letter, null no match. */
+function matchRank(query: string, ...texts: string[]): number | null {
+  if (!query) return 0;
+  const q = query.toLowerCase();
+  let best: number | null = null;
+  for (const text of texts) {
+    const t = text.toLowerCase();
+    const rank = t.startsWith(q) ? 0 : t.includes(q) ? 1 : fuzzyMatch(q, t) ? 2 : null;
+    if (rank !== null && (best === null || rank < best)) best = rank;
+  }
+  return best;
+}
+
+function ranked<T>(items: T[], rankOf: (item: T) => number | null): T[] {
+  return items
+    .map((item, order) => ({ item, order, rank: rankOf(item) }))
+    .filter((x): x is { item: T; order: number; rank: number } => x.rank !== null)
+    .sort((a, b) => a.rank - b.rank || a.order - b.order)
+    .map((x) => x.item);
+}
+
+const homeShort = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
+
+// One quiet run of glyphs ("⌘⇧L"), the way macOS menus show keys, not a box per key.
+function Keys({ keys }: { keys: readonly string[] }) {
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
-      {keys.map((k, i) => (
-        <kbd
-          key={i}
+    <kbd
+      style={{
+        flexShrink: 0,
+        fontFamily: "var(--font-sans)",
+        fontSize: 12,
+        letterSpacing: "0.04em",
+        color: "var(--color-text-secondary)",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      {keys.join("")}
+    </kbd>
+  );
+}
+
+const sectionLabel: React.CSSProperties = {
+  padding: "10px 14px 4px",
+  fontSize: 11.5,
+  fontWeight: 600,
+  color: "var(--color-text-tertiary)",
+  fontFamily: "var(--font-sans)",
+};
+
+const truncate: React.CSSProperties = {
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+  whiteSpace: "nowrap",
+  maxWidth: "100%",
+};
+
+interface OptionProps {
+  id: string;
+  selected: boolean;
+  onClick: () => void;
+  onHover: () => void;
+  title: string;
+  note?: string;
+  detail?: React.ReactNode;
+  keys?: readonly string[];
+}
+
+// A pointer that has not moved must not take the selection from the keys: the
+// browser repeats mousemove when rows shift under it.
+const lastPointer = { current: { x: -1, y: -1 } };
+
+function Option({ id, selected, onClick, onHover, title, note, detail, keys }: OptionProps) {
+  return (
+    <button
+      type="button"
+      id={id}
+      role="option"
+      aria-selected={selected}
+      tabIndex={-1}
+      onClick={onClick}
+      onMouseMove={(e) => {
+        const last = lastPointer.current;
+        if (last.x === e.clientX && last.y === e.clientY) return;
+        lastPointer.current = { x: e.clientX, y: e.clientY };
+        onHover();
+      }}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        width: "100%",
+        padding: detail ? "7px 14px" : "8px 14px",
+        border: "none",
+        background: selected ? "var(--hover-bg)" : "transparent",
+        cursor: "pointer",
+        textAlign: "left",
+      }}
+    >
+      <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 2, minWidth: 0, flex: 1 }}>
+        <span
           style={{
-            fontFamily: "var(--font-mono)",
-            fontSize: 11,
-            padding: "1px 5px",
-            borderRadius: 4,
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--color-surface-subtle)",
-            color: "var(--color-text-secondary)",
-            lineHeight: 1.6,
+            ...truncate,
+            fontSize: 13,
+            color: "var(--color-text-primary)",
+            fontFamily: "var(--font-sans)",
+            fontWeight: 500,
           }}
         >
-          {k}
-        </kbd>
-      ))}
+          {title}
+          {note && <span style={{ fontWeight: 400, color: "var(--color-text-tertiary)" }}> · {note}</span>}
+        </span>
+        {detail}
+      </span>
+      {keys && keys.length > 0 && <Keys keys={keys} />}
+    </button>
+  );
+}
+
+const detailStyle = (mono: boolean, italic = false): React.CSSProperties => ({
+  ...truncate,
+  fontSize: 11,
+  color: "var(--color-text-secondary)",
+  fontFamily: mono ? "var(--font-mono)" : "var(--font-sans)",
+  fontStyle: italic ? "italic" : undefined,
+});
+
+function Hint({ keys, label }: { keys: string; label: string }) {
+  return (
+    <span>
+      <kbd style={{ fontFamily: "inherit", color: "var(--color-text-secondary)", marginRight: 3 }}>{keys}</kbd>
+      {label}
     </span>
   );
+}
+
+/** The file a row can add to the queue without opening it, if it has one. */
+function queueablePath(row: Row | undefined): string | null {
+  switch (row?.kind) {
+    case "recent":
+      return row.doc.file_path ?? null;
+    case "match":
+      return row.result.filePath ?? null;
+    case "file":
+      return row.file.path;
+    default:
+      return null;
+  }
+}
+
+function footerFor(row: Row | undefined, searching: boolean): React.ReactNode {
+  switch (row?.kind) {
+    case "queue":
+      return (
+        <>
+          <Hint keys="↵" label="open" />
+          {!searching && <Hint keys="⌥↑↓" label="reorder" />}
+          <Hint keys="⌘⌫" label="remove" />
+        </>
+      );
+    case "now":
+      return <Hint keys="↵" label="keep reading" />;
+    case "action":
+      return <Hint keys="↵" label="run" />;
+    case "recent":
+    case "match":
+    case "file":
+      return (
+        <>
+          <Hint keys="↵" label="open" />
+          {queueablePath(row) && <Hint keys="⌘↵" label="add to queue" />}
+        </>
+      );
+    default:
+      return <Hint keys="esc" label="close" />;
+  }
 }
 
 export function CommandPalette({
   isOpen,
   onClose,
-  openForNewTab = false,
+  landOn,
+  tabs,
+  activeTabId,
   recentDocs,
+  onSelectTab,
+  onRemoveTab,
+  onReorderTabs,
   onSelectRecentDoc,
   onOpenFilePath,
+  onAddToQueue,
+  marginMode,
+  onSetMarginMode,
   onExport,
   onOpenSettings,
   onOpenRules,
-  onCloseTab,
+  onDone,
   onOpenFind,
   onLearn,
+  onShowShortcuts,
 }: CommandPaletteProps) {
   const presence = useAnimatedPresence(isOpen, 150);
   const [query, setQuery] = useState("");
   const [ftsResults, setFtsResults] = useState<FtsResult[]>([]);
   const [fileResults, setFileResults] = useState<FileResult[]>([]);
-  const [selectedColumn, setSelectedColumn] = useState<Column>("files");
-  const [selectedFileIndex, setSelectedFileIndex] = useState(0);
-  const [selectedActionIndex, setSelectedActionIndex] = useState(0);
-  const [isNewTabMode, setIsNewTabMode] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const searchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ftsIdRef = useRef(0);
+  const needle = query.trim();
 
-  const actions: Action[] = [
-    { id: "open", label: "Open new tab", shortcut: ["⌘", "O"], onAction: () => { setIsNewTabMode(true); setQuery(""); setSelectedFileIndex(0); setSelectedColumn("files"); } },
-    {
-      id: "browse",
-      label: "Browse files…",
-      shortcut: [],
-      onAction: () => {
-        const asNewTab = openForNewTab || isNewTabMode;
-        onClose();
-        openFileDialog()
-          .then((path) => { if (path) onOpenFilePath(path, asNewTab); })
-          .catch((err) => reportError("Could not open the file picker", err));
-      },
-    },
-    ...(onCloseTab ? [{ id: "close", label: "Close tab", shortcut: ["⌘", "W"], onAction: () => { onClose(); onCloseTab(); } }] : []),
-    ...(onExport ? [{ id: "export", label: "Export annotations", shortcut: ["⌘", "⇧", "E"], onAction: () => { onClose(); onExport(); } }] : []),
-    ...(onOpenFind ? [{ id: "find", label: "Find in document", shortcut: ["⌘", "F"], onAction: () => { onClose(); onOpenFind(); } }] : []),
-    ...(onLearn ? [{ id: "learn", label: "Learn this text", shortcut: ["⌘", "⇧", "L"], onAction: () => { onClose(); onLearn(); } }] : []),
-    ...(onOpenRules ? [{ id: "rules", label: "Writing rules", shortcut: ["⌘", "⇧", "M"], onAction: () => { onClose(); onOpenRules(); } }] : []),
-    { id: "settings", label: "Settings", shortcut: ["⌘", ","], onAction: () => { onClose(); onOpenSettings(); } },
-  ];
+  const { current, upNext } = useMemo(() => queueView(tabs, activeTabId), [tabs, activeTabId]);
+  const tabById = useMemo(() => new Map(tabs.map((t) => [t.id, t])), [tabs]);
+  const hintFor = (id: TabId): string[] | undefined => {
+    const n = (current ? [current, ...upNext] : upNext).indexOf(id) + 1;
+    return n >= 1 && n <= 9 ? ["⌘", String(n)] : undefined;
+  };
 
-  // File items: recent docs + mdfind results
-  const filteredRecent = recentDocs.filter((d) => {
-    if (!query) return true;
-    return fuzzyMatch(query, d.title ?? "") || fuzzyMatch(query, d.file_path ?? "");
-  }).slice(0, 6);
+  const browseFiles = useCallback(() => {
+    onClose();
+    openFileDialog()
+      .then((path) => { if (path) onOpenFilePath(path); })
+      .catch((err) => reportError("Could not open the file picker", err));
+  }, [onClose, onOpenFilePath]);
 
-  const filteredActions = actions.filter((a) => {
-    if (!query) return true;
-    return fuzzyMatch(query, a.label);
-  });
+  const ctx: CommandContext = {
+    marginMode,
+    setMarginMode: onSetMarginMode,
+    browseFiles,
+    doneNext: onDone,
+    openFind: onOpenFind,
+    learn: onLearn,
+    exportAnnotations: onExport,
+    openRules: onOpenRules,
+    openSettings: onOpenSettings,
+    showShortcuts: onShowShortcuts,
+  };
 
-  // Combined left-column items: recent → FTS → mdfind
-  const fileItems: Array<
-    | { type: "recent"; doc: Document }
-    | { type: "fts"; result: FtsResult }
-    | { type: "file"; file: FileResult }
-  > = [
-    ...filteredRecent.map((d) => ({ type: "recent" as const, doc: d })),
-    ...ftsResults.map((r) => ({ type: "fts" as const, result: r })),
-    ...fileResults.map((f) => ({ type: "file" as const, file: f })),
-  ];
+  const tabRank = (tab: Tab) => matchRank(needle, readableTitle(tab.title, tab.source), tab.title);
+  const queuedDocIds = new Set(tabs.map((t) => t.documentId));
+  // Two files can read the same ("draft-1.md", "draft_1.md"); say which is which.
+  const titleCounts = new Map<string, number>();
+  for (const t of tabs) {
+    const key = readableTitle(t.title, t.source).toLowerCase();
+    titleCounts.set(key, (titleCounts.get(key) ?? 0) + 1);
+  }
+  const whichOne = (t: Tab): React.ReactNode => {
+    if ((titleCounts.get(readableTitle(t.title, t.source).toLowerCase()) ?? 0) < 2) return undefined;
+    const path = t.filePath ?? recentDocs.find((d) => d.id === t.documentId)?.file_path;
+    return <span style={detailStyle(true)}>{path ? homeShort(path) : t.title}</span>;
+  };
+  const nowTab = current ? tabById.get(current) : undefined;
+
+  const sections: Section[] = [];
+  const nowRows = nowTab && tabRank(nowTab) !== null ? [{ kind: "now" as const, key: `now:${nowTab.id}`, tab: nowTab }] : [];
+  if (nowRows.length) sections.push({ label: "Now reading", rows: nowRows });
+  const queueRows = ranked(
+    upNext.map((id) => tabById.get(id)).filter((t): t is Tab => !!t),
+    tabRank,
+  ).map((tab) => ({ kind: "queue" as const, key: `queue:${tab.id}`, tab }));
+  if (queueRows.length || (nowTab && !needle)) {
+    sections.push({ label: "Up next", rows: queueRows, empty: "Nothing queued. Open a file with ⌘O and it lines up here." });
+  }
+  const actionRows = ranked(paletteCommands(ctx), (c) => matchRank(needle, c.label)).map((command) => ({
+    kind: "action" as const,
+    key: `action:${command.id}`,
+    command,
+  }));
+  if (actionRows.length) sections.push({ label: "Actions", rows: actionRows });
+  const recentRows = ranked(
+    recentDocs.filter((d) => !queuedDocIds.has(d.id)),
+    (d) => matchRank(needle, d.title ?? "", d.file_path ?? ""),
+  )
+    .slice(0, 6)
+    .map((doc) => ({ kind: "recent" as const, key: `recent:${doc.id}`, doc }));
+  if (recentRows.length) sections.push({ label: "Recent files", rows: recentRows });
+  if (ftsResults.length) {
+    sections.push({
+      label: "Matches",
+      rows: ftsResults.map((result) => ({ kind: "match" as const, key: `match:${result.documentId}`, result })),
+    });
+  }
+  if (fileResults.length) {
+    sections.push({
+      label: "Files",
+      rows: fileResults.map((file) => ({ kind: "file" as const, key: `file:${file.path}`, file })),
+    });
+  }
+
+  const rows = sections.flatMap((s) => s.rows);
+  // Open and ⌘O are for opening a file: start on the first recent file (not an article), or on Browse files when there are none.
+  // Derived, so a recent list that arrives after the palette opened still counts.
+  const filesKey = landOn === "files" && !needle ? (recentRows.find((r) => r.doc.source === "file")?.key ?? "action:browse-files") : null;
+  // A selected row that vanished (a refreshed recent list) falls back to the landing row, not the top.
+  const wanted = selectedKey !== null && rows.some((r) => r.key === selectedKey) ? selectedKey : filesKey;
+  const selectedIndex = Math.max(0, rows.findIndex((r) => r.key === wanted));
+  const selectedRow: Row | undefined = rows[selectedIndex];
 
   // FTS5 search — fires immediately on keystroke (~1-5ms local SQLite)
   useEffect(() => {
     const thisId = ++ftsIdRef.current;
-    if (!query.trim()) {
+    if (!needle) {
       setFtsResults([]);
       return;
     }
-    invoke<FtsResult[]>("search_documents", { query: query.trim(), limit: 6 })
+    // Results from the previous query must not stay selectable while this one runs.
+    setFtsResults([]);
+    invoke<FtsResult[]>("search_documents", { query: needle, limit: 6 })
       .then((results) => {
         if (ftsIdRef.current !== thisId) return;
         // Deduplicate against recent docs by document ID
@@ -179,170 +407,227 @@ export function CommandPalette({
       .catch(() => {
         if (ftsIdRef.current === thisId) setFtsResults([]);
       });
-  }, [query, recentDocs]);
+  }, [needle, recentDocs]);
 
   // mdfind search — debounced 200ms, secondary tier for unindexed files
   useEffect(() => {
     if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
-    if (!query.trim()) {
+    if (!needle) {
       setFileResults([]);
       return;
     }
+    let stale = false;
+    setFileResults([]);
     searchTimerRef.current = setTimeout(() => {
-      invoke<FileResult[]>("search_files_on_disk", { query, limit: 8 })
+      invoke<FileResult[]>("search_files_on_disk", { query: query, limit: 8 })
         .then((results) => {
+          if (stale) return;
           const recentPaths = new Set(recentDocs.map((d) => d.file_path).filter(Boolean));
           setFileResults(results.filter((r) => !recentPaths.has(r.path)));
         })
-        .catch(() => setFileResults([]));
+        .catch(() => {
+          if (!stale) setFileResults([]);
+        });
     }, 200);
     return () => {
+      stale = true;
       if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
     };
-  }, [query, recentDocs]);
+  }, [needle, query, recentDocs]);
 
-  // Reset selection when results change
+  // Typing starts over from the top row
   useEffect(() => {
-    setSelectedFileIndex(0);
-    setSelectedActionIndex(0);
-  }, [query, ftsResults.length, fileResults.length]);
+    setSelectedKey(null);
+  }, [query]);
 
-  // Focus input on open, clear on close
+  // Open fresh: clear the query, and land on Up next when the title button opened it
+  const tabsRef = useRef({ current, upNext });
+  tabsRef.current = { current, upNext };
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) {
       setQuery("");
       setFtsResults([]);
       setFileResults([]);
-      setSelectedFileIndex(0);
-      setSelectedActionIndex(0);
-      setSelectedColumn("files");
-      setIsNewTabMode(false);
-      // Double rAF to ensure animated presence has rendered the input
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => inputRef.current?.focus());
-      });
+      return;
     }
-  }, [isOpen]);
+    const { current: now, upNext: next } = tabsRef.current;
+    const first = next[0];
+    // An Open request always starts clean, even from a palette that already had a query typed.
+    if (landOn === "files") setQuery("");
+    setSelectedKey(landOn === "queue" ? (first ? `queue:${first}` : now ? `now:${now}` : null) : null);
+    // Double rAF to ensure animated presence has rendered the input
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => inputRef.current?.focus());
+    });
+  }, [isOpen, landOn]);
 
-  const activateFileItem = useCallback((index: number) => {
-    const item = fileItems[index];
-    if (!item) return;
-    const asNewTab = openForNewTab || isNewTabMode;
-    onClose();
-    if (item.type === "recent") {
-      onSelectRecentDoc(item.doc, asNewTab);
-    } else if (item.type === "fts") {
-      // FTS results have a documentId — prefer the matching recent doc…
-      const matchingDoc = recentDocs.find((d) => d.id === item.result.documentId);
-      if (matchingDoc) {
-        onSelectRecentDoc(matchingDoc, asNewTab);
-      } else if (item.result.filePath) {
-        // …otherwise open the indexed file directly — it's on disk even if it
-        // isn't in recentDocs.
-        onOpenFilePath(item.result.filePath, asNewTab);
-      } else {
-        // Indexed document with no file path (e.g. keep-local) — fail visible
-        // instead of a dead click.
-        reportError(`Couldn't open "${item.result.title}" — no file on disk`);
+  // Once a recent file is the landing row, keep it there: a refresh that reorders recents must not move what Enter opens.
+  useEffect(() => {
+    if (selectedKey === null && filesKey?.startsWith("recent:")) setSelectedKey(filesKey);
+  }, [selectedKey, filesKey]);
+
+  // The tab shortcuts (⌘W, ⌘1–9, ⌃Tab) act on the document behind, whether typed or sent
+  // by the File menu; the palette gets out of their way.
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const done = (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "w";
+      const jump = e.metaKey && /^[1-9]$/.test(e.key);
+      const cycle = e.ctrlKey && e.key === "Tab";
+      if (done || jump || cycle) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen, onClose]);
+
+  // The input mounts a beat after isOpen flips; take focus as soon as it is there.
+  useEffect(() => {
+    if (isOpen && presence.isMounted) inputRef.current?.focus();
+  }, [isOpen, presence.isMounted]);
+
+  useEffect(() => {
+    if (!selectedRow) return;
+    listRef.current?.querySelector(`[data-row-key="${CSS.escape(selectedRow.key)}"]`)?.scrollIntoView?.({ block: "nearest" });
+  }, [selectedRow?.key, presence.isMounted]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const activate = (row: Row | undefined, addToQueue: boolean) => {
+      if (!row) return;
+      switch (row.kind) {
+        case "now":
+          onClose();
+          onSelectTab(row.tab.id);
+          return;
+        case "queue":
+          onClose();
+          onSelectTab(row.tab.id);
+          return;
+        case "action":
+          onClose();
+          row.command.run?.(ctx);
+          return;
+        case "recent":
+          onClose();
+          if (addToQueue && row.doc.file_path) onAddToQueue(row.doc.file_path);
+          else onSelectRecentDoc(row.doc);
+          return;
+        case "match": {
+          const matching = recentDocs.find((d) => d.id === row.result.documentId);
+          const path = row.result.filePath ?? null;
+          if (addToQueue && path) {
+            onClose();
+            onAddToQueue(path);
+          } else if (matching) {
+            onClose();
+            onSelectRecentDoc(matching);
+          } else if (path) {
+            onClose();
+            onOpenFilePath(path);
+          } else {
+            // Indexed document with no file path (e.g. keep-local) — fail visible
+            // instead of a dead click.
+            onClose();
+            reportError(`Couldn't open "${row.result.title}" — no file on disk`);
+          }
+          return;
+        }
+        case "file":
+          onClose();
+          if (addToQueue) onAddToQueue(row.file.path);
+          else onOpenFilePath(row.file.path);
+          return;
       }
-    } else {
-      onOpenFilePath(item.file.path, asNewTab);
-    }
-  }, [fileItems, onClose, onSelectRecentDoc, onOpenFilePath, recentDocs, openForNewTab, isNewTabMode]);
+  };
 
-  const activateActionItem = useCallback((index: number) => {
-    const action = filteredActions[index];
-    if (!action) return;
-    action.onAction();
-  }, [filteredActions]);
-
-  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const mod = e.metaKey || e.ctrlKey;
     if (e.key === "Escape") {
       e.preventDefault();
       onClose();
-      return;
-    }
-
-    if (e.key === "ArrowLeft") {
+    } else if (e.key === "Tab" && !e.ctrlKey) {
       e.preventDefault();
-      setSelectedColumn("files");
-      return;
-    }
-
-    if (e.key === "ArrowRight") {
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && e.altKey) {
       e.preventDefault();
-      setSelectedColumn("actions");
-      return;
-    }
-
-    if (e.key === "Tab") {
+      // Search reorders rows by relevance, so a move would act on a different place than it shows.
+      if (selectedRow?.kind !== "queue" || needle) return;
+      const moves = swapInQueue(tabs, activeTabId, selectedRow.tab.id, e.key === "ArrowUp" ? -1 : 1);
+      moves?.forEach(([from, to]) => onReorderTabs(from, to));
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
-      setSelectedColumn((col) => col === "files" ? "actions" : "files");
-      return;
-    }
-
-    if (e.key === "ArrowDown") {
+      const next = rows[Math.max(0, Math.min(selectedIndex + (e.key === "ArrowDown" ? 1 : -1), rows.length - 1))];
+      if (next) setSelectedKey(next.key);
+    } else if (mod && e.key === "Backspace") {
       e.preventDefault();
-      if (selectedColumn === "files") {
-        setSelectedFileIndex((i) => Math.min(i + 1, fileItems.length - 1));
-      } else {
-        setSelectedActionIndex((i) => Math.min(i + 1, filteredActions.length - 1));
-      }
-      return;
-    }
-
-    if (e.key === "ArrowUp") {
+      if (selectedRow?.kind !== "queue") return;
+      const neighbour = rows[selectedIndex + 1] ?? rows[selectedIndex - 1];
+      setSelectedKey(neighbour?.key ?? null);
+      onRemoveTab(selectedRow.tab.id);
+    } else if (e.key === "Enter") {
       e.preventDefault();
-      if (selectedColumn === "files") {
-        setSelectedFileIndex((i) => Math.max(i - 1, 0));
-      } else {
-        setSelectedActionIndex((i) => Math.max(i - 1, 0));
-      }
-      return;
+      // ⌘↵ only ever adds a file to the queue; on any other row it does nothing.
+      if (!mod) activate(selectedRow, false);
+      else if (queueablePath(selectedRow)) activate(selectedRow, true);
     }
-
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (selectedColumn === "files") {
-        activateFileItem(selectedFileIndex);
-      } else {
-        activateActionItem(selectedActionIndex);
-      }
-      return;
-    }
-  }, [
-    selectedColumn,
-    selectedFileIndex,
-    selectedActionIndex,
-    fileItems.length,
-    filteredActions.length,
-    activateFileItem,
-    activateActionItem,
-    onClose,
-  ]);
+  };
 
   if (!presence.isMounted) return null;
 
-  // aria-activedescendant target for the combobox input — points at the
-  // selected option in whichever column is active so screen readers announce
-  // keyboard navigation.
-  const activeDescendantId =
-    selectedColumn === "files"
-      ? fileItems.length > 0
-        ? `cp-file-${selectedFileIndex}`
-        : undefined
-      : filteredActions.length > 0
-        ? `cp-action-${selectedActionIndex}`
-        : undefined;
+  const optionId = (row: Row) => `cp-row-${rows.indexOf(row)}`;
 
-  const sectionLabel: React.CSSProperties = {
-    padding: "8px 14px 4px",
-    fontSize: 10,
-    fontWeight: 600,
-    letterSpacing: "0.07em",
-    textTransform: "uppercase",
-    color: "var(--color-text-tertiary)",
-    fontFamily: "var(--font-sans)",
+  const renderRow = (row: Row) => {
+    const common = {
+      id: optionId(row),
+      selected: row.key === selectedRow?.key,
+      onClick: () => activate(row, false),
+      onHover: () => row.key !== selectedKey && setSelectedKey(row.key),
+    };
+    switch (row.kind) {
+      case "now":
+      case "queue":
+        return (
+          <Option
+            key={row.key}
+            {...common}
+            title={readableTitle(row.tab.title, row.tab.source)}
+            note={row.tab.isDirty ? "unsaved" : undefined}
+            detail={whichOne(row.tab)}
+            keys={hintFor(row.tab.id)}
+          />
+        );
+      case "action":
+        return <Option key={row.key} {...common} title={row.command.label} keys={row.command.keys} />;
+      case "recent":
+        return (
+          <Option
+            key={row.key}
+            {...common}
+            title={row.doc.title ?? "Untitled"}
+            detail={row.doc.file_path ? <span style={detailStyle(true)}>{homeShort(row.doc.file_path)}</span> : undefined}
+          />
+        );
+      case "match":
+        return (
+          <Option
+            key={row.key}
+            {...common}
+            title={row.result.title}
+            detail={<span style={detailStyle(false)} dangerouslySetInnerHTML={{ __html: renderSnippet(row.result.snippet) }} />}
+          />
+        );
+      case "file":
+        return (
+          <Option
+            key={row.key}
+            {...common}
+            title={row.file.filename}
+            detail={
+              <>
+                <span style={detailStyle(true)}>{homeShort(row.file.path)}</span>
+                {row.file.snippet && <span style={detailStyle(false, true)}>{row.file.snippet}</span>}
+              </>
+            }
+          />
+        );
+    }
   };
 
   return (
@@ -369,7 +654,7 @@ export function CommandPalette({
         onClick={(e) => e.stopPropagation()}
         onKeyDown={handleKeyDown}
         style={{
-          width: 680,
+          width: 600,
           maxWidth: "calc(100vw - 32px)",
           backgroundColor: "var(--color-page)",
           borderRadius: 12,
@@ -383,7 +668,6 @@ export function CommandPalette({
             : "opacity 120ms var(--ease-exit), transform 120ms var(--ease-exit)",
         }}
       >
-        {/* Search input */}
         <div
           style={{
             display: "flex",
@@ -403,9 +687,10 @@ export function CommandPalette({
             role="combobox"
             aria-expanded="true"
             aria-autocomplete="list"
-            aria-controls={selectedColumn === "files" ? "cp-files-listbox" : "cp-actions-listbox"}
-            aria-activedescendant={activeDescendantId}
-            placeholder={(openForNewTab || isNewTabMode) ? "Select a file to open in new tab…" : "Search files and actions…"}
+            aria-controls="cp-listbox"
+            aria-activedescendant={selectedRow ? optionId(selectedRow) : undefined}
+            aria-label="Search the queue, files and actions"
+            placeholder="Search your queue, files and actions…"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             style={{
@@ -420,364 +705,66 @@ export function CommandPalette({
             autoComplete="off"
             spellCheck={false}
           />
-          <kbd
-            style={{
-              fontFamily: "var(--font-mono)",
-              fontSize: 11,
-              padding: "1px 5px",
-              borderRadius: 4,
-              border: "1px solid var(--color-border)",
-              backgroundColor: "var(--color-surface-subtle)",
-              color: "var(--color-text-secondary)",
-            }}
-          >
-            esc
-          </kbd>
+          <Keys keys={["esc"]} />
         </div>
 
-        {/* Two-column body */}
-        <div style={{ display: "flex", minHeight: 280, maxHeight: 420 }}>
-          {/* Left column — files */}
-          <div
-            id="cp-files-listbox"
-            role="listbox"
-            aria-label="Files"
-            style={{
-              flex: "0 0 55%",
-              borderRight: "1px solid var(--color-border)",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            {fileItems.length === 0 && (
-              <div
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "32px 16px",
-                  color: "var(--color-text-tertiary)",
-                  fontSize: 13,
-                  fontFamily: "var(--font-sans)",
-                  textAlign: "center",
-                  lineHeight: 1.5,
-                }}
-              >
-                {query ? `No files matching "${query}"` : "Type to search all .md files"}
-              </div>
-            )}
-
-            {/* Recent section */}
-            {filteredRecent.length > 0 && (
-              <div role="group" aria-label="Recent">
-                <div style={sectionLabel}>Recent</div>
-                {filteredRecent.map((doc, i) => {
-                  const isSelected = selectedColumn === "files" && selectedFileIndex === i;
-                  return (
-                    <button
-                      key={doc.id}
-                      type="button"
-                      id={`cp-file-${i}`}
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => activateFileItem(i)}
-                      onMouseEnter={() => { setSelectedColumn("files"); setSelectedFileIndex(i); }}
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
-                        gap: 2,
-                        width: "100%",
-                        padding: "7px 14px",
-                        border: "none",
-                        background: isSelected ? "var(--hover-bg)" : "transparent",
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13,
-                          color: "var(--color-text-primary)",
-                          fontFamily: "var(--font-sans)",
-                          fontWeight: 500,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          maxWidth: "100%",
-                        }}
-                      >
-                        {doc.title ?? "Untitled"}
-                      </span>
-                      {doc.file_path && (
-                        <span
-                          style={{
-                            fontSize: 11,
-                            color: "var(--color-text-secondary)",
-                            fontFamily: "var(--font-mono)",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                            maxWidth: "100%",
-                          }}
-                        >
-                          {doc.file_path.replace(/^\/Users\/[^/]+/, "~")}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* FTS results section — instant results from indexed documents */}
-            {ftsResults.length > 0 && (
-              <div role="group" aria-label="Matches">
-                <div style={sectionLabel}>Matches</div>
-                {ftsResults.map((result, i) => {
-                  const absIdx = filteredRecent.length + i;
-                  const isSelected = selectedColumn === "files" && selectedFileIndex === absIdx;
-                  return (
-                    <button
-                      key={result.documentId}
-                      type="button"
-                      id={`cp-file-${absIdx}`}
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => activateFileItem(absIdx)}
-                      onMouseEnter={() => { setSelectedColumn("files"); setSelectedFileIndex(absIdx); }}
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
-                        gap: 2,
-                        width: "100%",
-                        padding: "7px 14px",
-                        border: "none",
-                        background: isSelected ? "var(--hover-bg)" : "transparent",
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13,
-                          color: "var(--color-text-primary)",
-                          fontFamily: "var(--font-sans)",
-                          fontWeight: 500,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          maxWidth: "100%",
-                        }}
-                      >
-                        {result.title}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          color: "var(--color-text-secondary)",
-                          fontFamily: "var(--font-sans)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          maxWidth: "100%",
-                        }}
-                        dangerouslySetInnerHTML={{ __html: renderSnippet(result.snippet) }}
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* File search results section */}
-            {fileResults.length > 0 && (
-              <div role="group" aria-label="Files on disk">
-                <div style={sectionLabel}>Files</div>
-                {fileResults.map((file, i) => {
-                  const absIdx = filteredRecent.length + ftsResults.length + i;
-                  const isSelected = selectedColumn === "files" && selectedFileIndex === absIdx;
-                  return (
-                    <button
-                      key={file.path}
-                      type="button"
-                      id={`cp-file-${absIdx}`}
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => activateFileItem(absIdx)}
-                      onMouseEnter={() => { setSelectedColumn("files"); setSelectedFileIndex(absIdx); }}
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "flex-start",
-                        gap: 2,
-                        width: "100%",
-                        padding: "7px 14px",
-                        border: "none",
-                        background: isSelected ? "var(--hover-bg)" : "transparent",
-                        cursor: "pointer",
-                        textAlign: "left",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13,
-                          color: "var(--color-text-primary)",
-                          fontFamily: "var(--font-sans)",
-                          fontWeight: 500,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          maxWidth: "100%",
-                        }}
-                      >
-                        {file.filename}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: 11,
-                          color: "var(--color-text-secondary)",
-                          fontFamily: "var(--font-mono)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                          maxWidth: "100%",
-                        }}
-                      >
-                        {file.path.replace(/^\/Users\/[^/]+/, "~")}
-                      </span>
-                      {file.snippet && (
-                        <span
-                          style={{
-                            fontSize: 11,
-                            color: "var(--color-text-secondary)",
-                            fontFamily: "var(--font-sans)",
-                            overflow: "hidden",
-                            textOverflow: "ellipsis",
-                            whiteSpace: "nowrap",
-                            maxWidth: "100%",
-                            fontStyle: "italic",
-                          }}
-                        >
-                          {file.snippet}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-
-          {/* Right column — actions */}
-          <div
-            id="cp-actions-listbox"
-            role="listbox"
-            aria-label="Actions"
-            style={{
-              flex: "0 0 45%",
-              overflowY: "auto",
-              display: "flex",
-              flexDirection: "column",
-            }}
-          >
-            {filteredActions.length > 0 ? (
-              <div role="group" aria-label="Actions">
-                <div style={sectionLabel}>Actions</div>
-                {filteredActions.map((action, i) => {
-                  const isSelected = selectedColumn === "actions" && selectedActionIndex === i;
-                  return (
-                    <button
-                      key={action.id}
-                      type="button"
-                      id={`cp-action-${i}`}
-                      role="option"
-                      aria-selected={isSelected}
-                      onClick={() => activateActionItem(i)}
-                      onMouseEnter={() => { setSelectedColumn("actions"); setSelectedActionIndex(i); }}
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: 8,
-                        width: "100%",
-                        padding: "8px 14px",
-                        border: "none",
-                        background: isSelected ? "var(--hover-bg)" : "transparent",
-                        cursor: "pointer",
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 13,
-                          color: "var(--color-text-primary)",
-                          fontFamily: "var(--font-sans)",
-                          fontWeight: 500,
-                          textAlign: "left",
-                        }}
-                      >
-                        {action.label}
-                      </span>
-                      <ShortcutBadge keys={action.shortcut} />
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div
-                style={{
-                  flex: 1,
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  padding: "32px 16px",
-                  color: "var(--color-text-tertiary)",
-                  fontSize: 13,
-                  fontFamily: "var(--font-sans)",
-                  textAlign: "center",
-                }}
-              >
-                No matching actions
-              </div>
-            )}
-          </div>
+        <div
+          ref={listRef}
+          id="cp-listbox"
+          role="listbox"
+          aria-label="Queue, actions and files"
+          style={{ minHeight: 200, maxHeight: 420, overflowY: "auto", overscrollBehavior: "contain", paddingBottom: 4 }}
+        >
+          {sections.map((section) => (
+            <div key={section.label} role="group" aria-label={section.label}>
+              <div style={sectionLabel}>{section.label}</div>
+              {section.rows.length === 0 && section.empty && (
+                <div
+                  style={{
+                    padding: "4px 14px 8px",
+                    fontSize: 13,
+                    color: "var(--color-text-tertiary)",
+                    fontFamily: "var(--font-sans)",
+                  }}
+                >
+                  {section.empty}
+                </div>
+              )}
+              {section.rows.map((row) => (
+                <div key={row.key} data-row-key={row.key}>
+                  {renderRow(row)}
+                </div>
+              ))}
+            </div>
+          ))}
+          {rows.length === 0 && needle && (
+            <div
+              style={{
+                padding: "32px 16px",
+                textAlign: "center",
+                color: "var(--color-text-tertiary)",
+                fontSize: 13,
+                fontFamily: "var(--font-sans)",
+              }}
+            >
+              Nothing matches “{needle}”.
+            </div>
+          )}
         </div>
 
-        {/* Footer */}
         <div
           style={{
             padding: "7px 14px",
             borderTop: "1px solid var(--color-border)",
             display: "flex",
             alignItems: "center",
-            justifyContent: "space-between",
+            gap: 14,
+            fontSize: 11,
+            color: "var(--color-text-tertiary)",
+            fontFamily: "var(--font-sans)",
           }}
         >
-          <span
-            style={{
-              fontSize: 11,
-              color: "var(--color-text-tertiary)",
-              fontFamily: "var(--font-sans)",
-            }}
-          >
-            {(openForNewTab || isNewTabMode) ? "Opening in new tab" : query ? "Fuzzy search across all .md files" : "Type to search all .md files"}
-          </span>
-          <span
-            style={{
-              fontSize: 11,
-              color: "var(--color-text-tertiary)",
-              fontFamily: "var(--font-sans)",
-              display: "flex",
-              gap: 10,
-            }}
-          >
-            <span>↑↓ navigate</span>
-            <span>←→ switch</span>
-            <span>↩ open</span>
-          </span>
+          {footerFor(selectedRow, !!needle)}
         </div>
       </div>
     </div>

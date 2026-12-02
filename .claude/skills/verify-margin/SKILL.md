@@ -38,7 +38,10 @@ Prints JSON. `editorMounted` and `stubbedBackend` must both be `true`. `stubbedB
 node .claude/skills/verify-margin/scripts/drive.mjs list
 node .claude/skills/verify-margin/scripts/drive.mjs never-write-this --theme both
 node .claude/skills/verify-margin/scripts/drive.mjs highlight-and-note --out /tmp/proof
+node .claude/skills/verify-margin/scripts/drive.mjs queue --theme both --width 800
 ```
+
+`--width` sets the window width in pixels (default 1440).
 
 Exit 0 means every step ran and every expected backend call was sent. Exit 1 means a failure, listed in the JSON under `failures`. The journeys and what each proves are in [`features/`](features/README.md).
 

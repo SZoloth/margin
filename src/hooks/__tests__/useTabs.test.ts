@@ -350,6 +350,86 @@ describe("useTabs", () => {
     });
   });
 
+  describe("snapshotActive", () => {
+    it("never files the reader's document under a tab that owns a different one", async () => {
+      let live: SnapshotData = { ...makeSnapshotFn()(), document: makeDoc("a", "A"), content: "text of A" };
+      const { result } = renderHook(() => useTabs({ snapshotFn: () => live }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+      act(() => result.current.openTab(makeDoc("b", "B"), "b", null));
+      const [, tabB] = result.current.tabs;
+      // B is active but has not loaded: the reader still shows A.
+      act(() => result.current.snapshotActive());
+      expect(result.current.getCachedTab(tabB!.id)!.content).toBe("b");
+
+      live = { ...live, document: makeDoc("b", "B"), content: "text of B" };
+      act(() => result.current.snapshotActive());
+      expect(result.current.getCachedTab(tabB!.id)!.content).toBe("text of B");
+    });
+  });
+
+  describe("snapshotActive on a tab still waiting to load", () => {
+    it("an empty editor does not blank it or clear its unloaded flag", async () => {
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+      act(() => result.current.addToQueue(makeDoc("x", "X")));
+      const x = result.current.tabs.find((t) => t.documentId === "x")!;
+      act(() => result.current.switchTab(x.id));
+      act(() => result.current.snapshotActive());
+      expect(result.current.getCachedTab(x.id)).toMatchObject({ unloaded: true, content: "" });
+    });
+  });
+
+  describe("snapshotActive on a tab restored from the last session", () => {
+    it("an empty reader does not file an empty cache under a tab that never loaded", async () => {
+      mockGetOpenTabs.mockResolvedValue([
+        makePersistedTab("t1", "a", 0, true),
+        makePersistedTab("t2", "b", 1, false),
+      ]);
+      mockGetRecentDocuments.mockResolvedValue([makeDoc("a", "Alpha"), makeDoc("b", "Beta")]);
+      mockReadFile.mockResolvedValue("text");
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
+      await flushMount();
+      // t2 was never opened, so it has no cache. Go to it while the reader is still empty.
+      act(() => result.current.switchTab("t2"));
+      act(() => result.current.snapshotActive());
+      expect(result.current.getCachedTab("t2")).toBeUndefined();
+    });
+  });
+
+  describe("addToQueue", () => {
+    it("lines a document up last in Up next, without opening it or reading its text", async () => {
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
+      await flushMount();
+      for (const id of ["a", "b", "c", "d"]) act(() => result.current.openTab(makeDoc(id, id.toUpperCase()), id, null));
+      const [tabA, tabB, tabC, tabD] = result.current.tabs;
+      act(() => result.current.switchTab(tabC!.id));
+
+      act(() => result.current.addToQueue(makeDoc("x", "X")));
+
+      const tabs = result.current.tabs;
+      expect(result.current.activeTabId).toBe(tabC!.id);
+      expect(tabs.map((t) => t.order)).toEqual([0, 1, 2, 3, 4]);
+      const x = tabs.find((t) => t.documentId === "x")!;
+      expect(result.current.getCachedTab(x.id)).toMatchObject({ unloaded: true, content: "" });
+      // From C, Up next reads D A B X: the new document comes last.
+      const ids = tabs.map((t) => t.id);
+      const from = ids.indexOf(tabC!.id);
+      const upNext = [...ids.slice(from + 1), ...ids.slice(0, from)];
+      expect(upNext).toEqual([tabD!.id, tabA!.id, tabB!.id, x.id]);
+    });
+
+    it("appends when nothing is open, and leaves a document that is already queued alone", async () => {
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
+      await flushMount();
+      act(() => result.current.addToQueue(makeDoc("x", "X")));
+      act(() => result.current.addToQueue(makeDoc("x", "X")));
+      expect(result.current.tabs).toHaveLength(1);
+      expect(result.current.tabs[0]!.source).toBe("file");
+    });
+  });
+
   describe("forceCloseTab", () => {
     it("removes tab + cache, selects adjacent", async () => {
       const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
@@ -373,6 +453,63 @@ describe("useTabs", () => {
       expect(result.current.getCachedTab(bId)).toBeUndefined();
       // Should select adjacent tab (C, which is now at index 1)
       expect(result.current.activeTabId).not.toBeNull();
+    });
+
+    it("done opens the next document in the queue", async () => {
+      const onCurrentDone = vi.fn();
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn(), onCurrentDone }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+      act(() => result.current.openTab(makeDoc("b", "B"), "b", null));
+      act(() => result.current.openTab(makeDoc("c", "C"), "c", null));
+      const [tabA, tabB, tabC] = result.current.tabs;
+
+      act(() => result.current.switchTab(tabB!.id));
+      act(() => result.current.forceCloseTab(tabB!.id));
+
+      expect(result.current.activeTabId).toBe(tabC!.id);
+      expect(onCurrentDone).toHaveBeenLastCalledWith(expect.objectContaining({ id: tabC!.id }));
+      expect(result.current.tabs.map((t) => t.id)).toEqual([tabA!.id, tabC!.id]);
+    });
+
+    it("done on the last tab wraps round to the first", async () => {
+      const onCurrentDone = vi.fn();
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn(), onCurrentDone }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+      act(() => result.current.openTab(makeDoc("b", "B"), "b", null));
+      const [tabA, tabB] = result.current.tabs;
+      expect(result.current.activeTabId).toBe(tabB!.id);
+
+      act(() => result.current.forceCloseTab(tabB!.id));
+
+      expect(result.current.activeTabId).toBe(tabA!.id);
+      expect(onCurrentDone).toHaveBeenLastCalledWith(expect.objectContaining({ id: tabA!.id }));
+    });
+
+    it("done on the only tab reports an empty queue", async () => {
+      const onCurrentDone = vi.fn();
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn(), onCurrentDone }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+
+      act(() => result.current.forceCloseTab(result.current.tabs[0]!.id));
+
+      expect(onCurrentDone).toHaveBeenLastCalledWith(null);
+    });
+
+    it("removing a document that is not current leaves the current one and stays quiet", async () => {
+      const onCurrentDone = vi.fn();
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn(), onCurrentDone }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+      act(() => result.current.openTab(makeDoc("b", "B"), "b", null));
+      const [tabA, tabB] = result.current.tabs;
+
+      act(() => result.current.forceCloseTab(tabA!.id));
+
+      expect(result.current.activeTabId).toBe(tabB!.id);
+      expect(onCurrentDone).not.toHaveBeenCalled();
     });
 
     it("handles last tab (activeTabId becomes null)", async () => {
@@ -533,6 +670,29 @@ describe("useTabs", () => {
       });
 
       expect(result.current.tabs).toHaveLength(0);
+    });
+
+    it("Cmd+1 is the current document and Cmd+2 the first up next", async () => {
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
+      await flushMount();
+      act(() => result.current.openTab(makeDoc("a", "A"), "a", null));
+      act(() => result.current.openTab(makeDoc("b", "B"), "b", null));
+      act(() => result.current.openTab(makeDoc("c", "C"), "c", null));
+      const [tabA, tabB, tabC] = result.current.tabs;
+      act(() => result.current.switchTab(tabB!.id));
+      const press = (key: string) =>
+        act(() => {
+          window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: true }));
+        });
+
+      press("2");
+      expect(result.current.activeTabId).toBe(tabC!.id);
+      press("2");
+      expect(result.current.activeTabId).toBe(tabA!.id);
+      press("1");
+      expect(result.current.activeTabId).toBe(tabA!.id);
+      press("9");
+      expect(result.current.activeTabId).toBe(tabA!.id);
     });
 
     it("Ctrl+Tab cycles forward (wraps)", async () => {

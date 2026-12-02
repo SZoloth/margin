@@ -2,14 +2,13 @@ import { useState, useCallback, useEffect, useRef, lazy, Suspense } from "react"
 import type { Editor } from "@tiptap/core";
 import type { Transaction } from "@tiptap/pm/state";
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { AppShell } from "@/components/layout/AppShell";
+import { AppShell, TITLEBAR_HEIGHT } from "@/components/layout/AppShell";
 import { UnsavedChangesDialog } from "@/components/layout/UnsavedChangesDialog";
 import { UIFork } from "uifork";
 
 const Reader = lazy(() => import("@/components/editor/Reader"));
 import { SelectionToolbar } from "@/components/editor/SelectionToolbar";
-import { ReaderControls } from "@/components/editor/ReaderControls";
-import { MarginModeControl } from "@/components/editor/MarginModeControl";
+import { ViewMenu } from "@/components/layout/ViewMenu";
 import { ShortcutSheet } from "@/components/editor/ShortcutSheet";
 import { useCatches } from "@/components/editor/useCatches";
 import { HighlightThread } from "@/components/editor/HighlightThread";
@@ -30,6 +29,7 @@ import { useKeepLocal } from "@/hooks/useKeepLocal";
 import { useFileWatcher } from "@/hooks/useFileWatcher";
 import { useSearch } from "@/hooks/useSearch";
 import { useTabs } from "@/hooks/useTabs";
+import { useTabLoader, type TabRead } from "@/hooks/useTabLoader";
 import { useTableOfContents } from "@/hooks/useTableOfContents";
 import { useSettings } from "@/hooks/useSettings";
 // Settings (incl. Style Memory + Dashboard) is rarely on the launch path —
@@ -44,13 +44,14 @@ import { createAnchor, resolveAnchor, buildDocTextMap, docPosToFlat, flatToDocPo
 import { allowedMarkRanges, planHighlightOverlap, collectMarkIdsInRange, rangeFullyMarked } from "@/lib/highlight-ranges";
 import { applyAcceptedCorrection } from "@/lib/apply-accepted-correction";
 import { nextMarginMode } from "@/lib/margin-mode";
+import { readableTitle } from "@/lib/readable-title";
 import { saveAndCloseTab } from "@/lib/save-and-close";
 import { restoreHighlightWithNotes } from "@/lib/restore-highlight";
 import { HIGHLIGHT_COLORS } from "@/lib/highlight-colors";
 import { buildCorrectionExportInputs, formatAnnotationsMarkdown, getExtendedContext } from "@/lib/export-annotations";
 import { serializeEditorMarkdown } from "@/lib/serialize-editor";
 import { shouldClearAnnotationsAfterExport } from "@/lib/export-clear-policy";
-import { readFile, persistCorrections, exportWritingRules, markHighlightsExported, getWritingRules, bulkTagCorrections, writeFirstRunSample, createNeverWriteRule, getAgentIntegration, setAgentIntegration } from "@/lib/tauri-commands";
+import { readFile, getRecentDocuments, persistCorrections, exportWritingRules, markHighlightsExported, getWritingRules, bulkTagCorrections, writeFirstRunSample, createNeverWriteRule, getAgentIntegration, setAgentIntegration } from "@/lib/tauri-commands";
 import type { WritingRule } from "@/lib/tauri-commands";
 import { subscribeErrors, reportError } from "@/lib/error-bus";
 import { listen } from "@tauri-apps/api/event";
@@ -82,6 +83,9 @@ import { LearnMode } from "@/components/editor/LearnMode";
 import { rangeLaunch, wholeDocumentLaunch, type LearnLaunch } from "@/lib/learn-launch";
 
 const showUIFork = import.meta.env.MODE !== "production";
+
+const isQueueToast = (message: string | null) =>
+  !!message && (message.startsWith("Done. ") || message === "Queue empty" || message.startsWith("Added ") || message === "Already in your queue");
 
 // WebKit scrolls the reader container when a mark mutation detaches the live
 // DOM selection mid-dispatch — pin scrollTop across it so highlighting,
@@ -187,11 +191,15 @@ export default function App() {
       prevDocIdRef.current = null;
       prevActiveTabIdRef.current = null;
       lastRestoredDocId.current = null;
+      tabLoader.cancel();
       doc.restoreFromCache(null, "", null, false);
       annotations.reset();
       setFocusHighlightId(null);
       setAnchorRect(null);
       setAutoFocusNew(false);
+    },
+    onCurrentDone: (next) => {
+      setOnboardingToast(next ? `Done. Now reading ${readableTitle(next.title, next.source)}` : "Queue empty");
     },
   });
   const unsavedDialog = useAnimatedPresence(!!tabsHook.pendingCloseTabId, 200);
@@ -218,6 +226,53 @@ export default function App() {
     openAsNewTabRef.current = true;
   }, [doc.currentDoc?.id, tabsHook.isReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const tabLoader = useTabLoader({
+    tabs: tabsHook.tabs,
+    activeTabId: tabsHook.activeTabId,
+    getCachedTab: tabsHook.getCachedTab,
+    switchTab: tabsHook.switchTab,
+    read: async (tab, cache): Promise<TabRead> => {
+      // The recent list is short; the queue can hold documents past its end.
+      const found =
+        cache?.document ??
+        doc.recentDocs.find((d) => d.id === tab.documentId) ??
+        (await getRecentDocuments(100)).find((d) => d.id === tab.documentId);
+      if (!found) throw new Error("document not found");
+      if (found.source === "file" && found.file_path) {
+        const loaded = await doc.loadFileDocument(found.file_path);
+        return { doc: loaded.doc, content: loaded.content, filePath: found.file_path, listedAs: loaded.doc.id };
+      }
+      if (found.source === "keep-local" && found.keep_local_id) {
+        const markdown = await keepLocal.getContent(found.keep_local_id);
+        return { doc: await doc.loadKeepLocalDocument(found), content: markdown, filePath: null, listedAs: found.id };
+      }
+      throw new Error("document has no source to read");
+    },
+    show: (read) => {
+      // The tab list already holds this document under its listed id; keep the doc-change effect from adding another tab.
+      prevDocIdRef.current = read.listedAs;
+      if (read.doc.id !== read.listedAs) openAsNewTabRef.current = false;
+      doc.restoreFromCache(read.doc, read.content, read.filePath, false);
+      doc.refreshRecentDocs();
+    },
+    showNothing: () => doc.restoreFromCache(null, "", null, false),
+    onUnreadable: (tab, err) => {
+      console.error("Failed to load queued document:", err);
+      setErrorToast({
+        message:
+          tab.source === "keep-local"
+            ? "Could not restore article — is keep-local running?"
+            : `Could not open ${readableTitle(tab.title, tab.source)}`,
+        id: ++errorIdRef.current,
+      });
+    },
+  });
+
+  // Choosing the tab that failed to open is how it gets another try.
+  const selectTab = (id: string) => {
+    if (!tabLoader.retry(id)) tabsHook.switchTab(id);
+  };
+
   // When activeTabId changes, restore the cached tab state
   const prevActiveTabIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -226,28 +281,9 @@ export default function App() {
 
     const cache = tabsHook.getCachedTab(tabsHook.activeTabId);
 
-    if (!cache) {
-      // Tab was restored from persistence but never loaded (no cache).
-      // Find the document and load it from disk.
-      const tab = tabsHook.tabs.find((t) => t.id === tabsHook.activeTabId);
-      if (tab?.documentId) {
-        const recentDoc = doc.recentDocs.find((d) => d.id === tab.documentId);
-        if (recentDoc) {
-          // Pre-set so the doc-change effect doesn't create a duplicate tab
-          prevDocIdRef.current = recentDoc.id;
-          openAsNewTabRef.current = false;
-          if (recentDoc.source === "file" && recentDoc.file_path) {
-            void doc.openRecentDocument(recentDoc);
-          } else if (recentDoc.source === "keep-local" && recentDoc.keep_local_id) {
-            void keepLocal.getContent(recentDoc.keep_local_id).then((markdown) => {
-              void doc.openKeepLocalArticle(recentDoc, markdown);
-            }).catch((err: unknown) => {
-              console.error("Failed to restore keep-local article:", err);
-              setErrorToast({ message: "Could not restore article — is keep-local running?", id: ++errorIdRef.current });
-            });
-          }
-        }
-      }
+    // Tabs restored from the last session or queued unopened load their text from disk. The loader
+    // reads it, and the reader stays locked until it arrives.
+    if (tabLoader.activate(tabsHook.activeTabId) !== "cached" || !cache) {
       // Close any open highlight thread
       setFocusHighlightId(null);
       setAnchorRect(null);
@@ -686,12 +722,6 @@ export default function App() {
     }
   }, [diffReview.mode, diffReview.changes, diffReview.getFinalContent, diffReview.reset, doc.setContent]);
 
-  // Toggle editor editable based on diff review mode
-  useEffect(() => {
-    if (!editor) return;
-    editor.setEditable(diffReview.mode === "idle", false);
-  }, [editor, diffReview.mode]);
-
   const diffControlFromElement = useCallback((changeId: string, el: HTMLElement) => {
     const rect = el.getBoundingClientRect();
     setDiffControlState({ changeId, top: rect.top, right: window.innerWidth - rect.right + 8 });
@@ -1081,7 +1111,8 @@ export default function App() {
   // Returns the ids of the rows that now own the ranges, in document order.
   const persistHighlight = useCallback(
     async (color: string, from: number, to: number): Promise<string[]> => {
-      if (!editor || !doc.currentDoc) return [];
+      // The reader still shows the document being switched away from; a mark now would land in a draft that is already filed.
+      if (!editor || !doc.currentDoc || tabLoader.isLoading()) return [];
       const markType = editor.state.schema.marks.highlight;
       if (!markType) return [];
 
@@ -1357,7 +1388,7 @@ export default function App() {
   // visual-only marks are cleared within the selection only. One undo toast
   // covers the batch.
   const handleRemoveHighlights = useCallback(async () => {
-    if (!editor) return;
+    if (!editor || tabLoader.isLoading()) return;
     const { from, to, empty } = editor.state.selection;
     if (empty || from === to) return;
 
@@ -1614,6 +1645,9 @@ export default function App() {
         case "open-file":
           redispatch("o", "KeyO", false);
           break;
+        case "done-next":
+          redispatch("w", "KeyW", false);
+          break;
         case "export-annotations":
           redispatch("E", "KeyE", true);
           break;
@@ -1857,24 +1891,20 @@ export default function App() {
 
   // Open a recent document from the sidebar (now goes through tabs)
   const handleSelectRecentDoc = useCallback(
-    async (recentDoc: Document, newTab: boolean) => {
-      openAsNewTabRef.current = newTab;
+    async (recentDoc: Document) => {
+      openAsNewTabRef.current = true;
 
       // If already the current doc, just let the tab system handle dedup
       if (doc.currentDoc?.id === recentDoc.id) {
         // Still route through tabs for dedup/focus behavior
-        if (newTab) {
-          tabsHook.openTab(recentDoc, doc.content, doc.filePath);
-        } else {
-          tabsHook.openInActiveTab(recentDoc, doc.content, doc.filePath);
-        }
+        tabsHook.openTab(recentDoc, doc.content, doc.filePath);
         return;
       }
 
       // Already open in another tab: show it and its draft, don't reload.
       const openTabId = tabsHook.findTabFor({ documentId: recentDoc.id });
       if (openTabId) {
-        tabsHook.switchTab(openTabId);
+        selectTab(openTabId);
         return;
       }
 
@@ -1909,20 +1939,39 @@ export default function App() {
       recentDocs={doc.recentDocs}
       onSelectRecentDoc={handleSelectRecentDoc}
       onExport={() => setShowExportPopover(true)}
-      onOpenFilePath={(path: string, newTab: boolean) => {
+      onOpenFilePath={(path: string) => {
         // Already open: show that tab and its draft instead of reloading from disk.
         const openTabId = tabsHook.findTabFor({ filePath: path });
         if (openTabId) {
-          tabsHook.switchTab(openTabId);
+          selectTab(openTabId);
           return;
         }
-        openAsNewTabRef.current = newTab;
+        openAsNewTabRef.current = true;
         tabsHook.snapshotActive();
         void doc.openFilePath(path);
       }}
+      onAddToQueue={(path: string) => {
+        if (tabsHook.findTabFor({ filePath: path })) {
+          setOnboardingToast("Already in your queue");
+          return;
+        }
+        doc
+          .loadFileDocument(path)
+          .then(({ doc: queued }) => {
+            tabsHook.addToQueue(queued);
+            doc.refreshRecentDocs();
+            setOnboardingToast(`Added ${readableTitle(queued.title, queued.source)} to your queue`);
+          })
+          .catch((err: unknown) => {
+            setErrorToast({
+              message: `Could not add to your queue: ${err instanceof Error ? err.message : String(err)}`,
+              id: ++errorIdRef.current,
+            });
+          });
+      }}
       tabs={tabsHook.tabs}
       activeTabId={tabsHook.activeTabId}
-      onSelectTab={tabsHook.switchTab}
+      onSelectTab={selectTab}
       onCloseTab={tabsHook.closeTab}
       onReorderTabs={tabsHook.reorderTabs}
       editor={editor}
@@ -1945,55 +1994,40 @@ export default function App() {
           />
         ) : undefined
       }
-      pinChrome={diffReview.mode !== "idle"}
-      readerControls={
+      marginMode={settings.marginMode}
+      onSetMarginMode={setMarginMode}
+      onShowShortcuts={() => setShowShortcuts(true)}
+      reviewBar={
         diffReview.mode !== "idle" ? (
-          <DiffBanner
-            changeCount={diffReview.changes.length}
-            pendingCount={diffReview.pendingCount}
-            updatedAt={diffReview.updatedAt}
-            onAcceptAll={diffReview.acceptAll}
-            onReview={diffReview.startReview}
-            onDismiss={diffReview.dismiss}
-            onRevertAll={diffReview.revertAll}
-            isReviewing={diffReview.mode === "reviewing"}
-          />
-        ) : (
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {doc.content.trim() && (
-            <button
-              type="button"
-              onClick={() => openLearn({ kind: "context" })}
-              aria-label="Learn this text"
-              title="Learn this text (⌘⇧L)"
-              style={{
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                height: 28,
-                padding: "0 10px",
-                border: "1px solid var(--color-border)",
-                backgroundColor: "transparent",
-                color: "var(--color-text-secondary)",
-                borderRadius: 6,
-                cursor: "pointer",
-                flexShrink: 0,
-                fontSize: 13,
-                fontFamily: "var(--font-sans)",
-                lineHeight: 1,
-              }}
-            >
-              Learn
-            </button>
-          )}
-          <MarginModeControl mode={settings.marginMode} onChange={setMarginMode} />
-          <ReaderControls settings={settings} setSetting={setSetting} />
-        </div>
-        )
+          // While another document loads, the banner would act on the one being left after its draft was filed.
+          <div style={{ display: "contents" }} inert={tabLoader.loadingTabId !== null}>
+            <DiffBanner
+              changeCount={diffReview.changes.length}
+              pendingCount={diffReview.pendingCount}
+              updatedAt={diffReview.updatedAt}
+              onAcceptAll={diffReview.acceptAll}
+              onReview={diffReview.startReview}
+              onDismiss={diffReview.dismiss}
+              onRevertAll={diffReview.revertAll}
+              isReviewing={diffReview.mode === "reviewing"}
+            />
+          </div>
+        ) : undefined
+      }
+      viewMenu={
+        <ViewMenu
+          settings={settings}
+          setSetting={setSetting}
+          marginMode={settings.marginMode}
+          onMarginModeChange={setMarginMode}
+          onLearn={doc.content.trim() ? () => openLearn({ kind: "context" }) : undefined}
+          onShowShortcuts={() => setShowShortcuts(true)}
+        />
       }
       marginIndicators={
         editor && annotations.isLoaded ? (
-          <>
+          // While another document loads, the margin belongs to the one being left: it takes no clicks.
+          <div style={{ display: "contents" }} inert={tabLoader.loadingTabId !== null}>
             <MarginIndicators
               editor={editor}
               highlights={annotations.highlights}
@@ -2017,7 +2051,7 @@ export default function App() {
                 setAutoFocusNew(true);
               }}
             />
-          </>
+          </div>
         ) : undefined
       }
     >
@@ -2029,6 +2063,8 @@ export default function App() {
           onDirtyEdit={doc.markDirty}
           reviewMarks={diffReview.reviewContent !== null}
           isLoading={doc.isLoading}
+          locked={tabLoader.loadingTabId !== null}
+          readOnly={diffReview.mode !== "idle"}
           onEditorReady={handleEditorReady}
         />
       </Suspense>
@@ -2045,7 +2081,7 @@ export default function App() {
         onLearn={() => openLearn({ kind: "context" })}
       />
 
-      {diffReview.mode === "reviewing" && (
+      {diffReview.mode === "reviewing" && tabLoader.loadingTabId === null && (
         <DiffNavChip
           currentIndex={diffReview.currentIndex}
           totalCount={diffReview.changes.length}
@@ -2054,16 +2090,18 @@ export default function App() {
         />
       )}
 
-      {diffReview.mode === "reviewing" && diffControlState && (
+      {diffReview.mode === "reviewing" && diffControlState && tabLoader.loadingTabId === null && (
         <DiffControls
           changeId={diffControlState.changeId}
           top={diffControlState.top}
           right={diffControlState.right}
           onKeep={(id) => {
+            if (tabLoader.isLoading()) return;
             diffReview.acceptChange(id);
             setDiffControlState(null);
           }}
           onRevert={(id) => {
+            if (tabLoader.isLoading()) return;
             diffReview.rejectChange(id);
             setDiffControlState(null);
           }}
@@ -2083,7 +2121,7 @@ export default function App() {
           <HighlightThread
             highlight={highlight}
             notes={notes}
-            topInset={diffReview.mode !== "idle" ? 70 : 0}
+            topInset={TITLEBAR_HEIGHT}
             onAddNote={(highlightId, content) => {
               void annotations.createMarginNoteWithIntent(highlightId, content, "correction").catch((err: unknown) => {
                 console.error("Failed to save feedback note:", err);
@@ -2201,7 +2239,7 @@ export default function App() {
       )}
       <OnboardingToast
         message={guardOfferPhrase ? null : onboardingToast}
-        duration={onboardingToast?.includes("⌘O") ? 6000 : 5000}
+        duration={onboardingToast?.includes("⌘O") ? 6000 : isQueueToast(onboardingToast) ? 2500 : 5000}
         onDismiss={() => setOnboardingToast(null)}
       />
 

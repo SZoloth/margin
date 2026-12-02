@@ -1,48 +1,11 @@
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { COMMANDS, COMMAND_GROUPS, keysLabel } from "@/lib/commands";
 
-interface Shortcut {
-  label: string;
-  keys: string;
-}
-
-const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
-  {
-    title: "Marking",
-    shortcuts: [
-      { label: "Highlight selection", keys: "⌘⇧H" },
-      { label: "Add a note to the selection", keys: "⌘⌥M" },
-      { label: "Save the note", keys: "⌘⏎" },
-      { label: "Next highlight colour (card open)", keys: "⌘." },
-    ],
-  },
-  {
-    title: "Catches and margin",
-    shortcuts: [
-      { label: "Next catch", keys: "⌘'" },
-      { label: "Previous catch", keys: "⌘⇧'" },
-      { label: "Accept the focused catch", keys: "⌘⏎" },
-      { label: "Accept every catch that has a replacement", keys: "⌘⌥⏎" },
-      { label: "Margin: All, Notes, Off", keys: "⌃⌘M" },
-    ],
-  },
-  {
-    title: "Document",
-    shortcuts: [
-      { label: "Commands and files", keys: "⌘K" },
-      { label: "Open a file or tab", keys: "⌘O" },
-      { label: "Find", keys: "⌘F" },
-      { label: "Save", keys: "⌘S" },
-      { label: "Learn this text", keys: "⌘⇧L" },
-      { label: "Export annotations", keys: "⌘⇧E" },
-      { label: "Writing rules", keys: "⌘⇧M" },
-      { label: "Close tab", keys: "⌘W" },
-      { label: "Jump to tab 1 to 9", keys: "⌘1–9" },
-      { label: "Next or previous tab", keys: "⌃Tab · ⌃⇧Tab" },
-      { label: "Keyboard shortcuts", keys: "⌘/" },
-    ],
-  },
-];
+const GROUPS = COMMAND_GROUPS.map((title) => ({
+  title,
+  shortcuts: COMMANDS.filter((c) => c.group === title && c.keys),
+}));
 
 export function ShortcutSheet({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -75,16 +38,16 @@ export function ShortcutSheet({ onClose }: { onClose: () => void }) {
     <div className="shortcut-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} className="shortcut-sheet" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" tabIndex={-1}>
         <h2 className="shortcut-sheet-title">Keyboard shortcuts</h2>
-        <p className="shortcut-sheet-note">Every shortcut uses a modifier, so letters always type.</p>
+        <p className="shortcut-sheet-note">Every command is also in ⌘K.</p>
         {GROUPS.map((group) => (
           <section key={group.title} className="shortcut-sheet-group" aria-label={group.title}>
             <h3 className="shortcut-sheet-heading">{group.title}</h3>
             <dl className="shortcut-sheet-list">
               {group.shortcuts.map((s) => (
-                <div key={s.label} className="shortcut-sheet-row">
+                <div key={s.id} className="shortcut-sheet-row">
                   <dt>{s.label}</dt>
                   <dd>
-                    <kbd>{s.keys}</kbd>
+                    <kbd>{keysLabel(s.keys!)}</kbd>
                   </dd>
                 </div>
               ))}

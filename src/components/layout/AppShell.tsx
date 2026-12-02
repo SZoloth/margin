@@ -1,13 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useAnimatedPresence } from "@/hooks/useAnimatedPresence";
-import { useChrome } from "@/hooks/useChrome";
-import { ChromeBar } from "@/components/layout/ChromeBar";
+import { Titlebar } from "@/components/layout/Titlebar";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import type { Document } from "@/types/document";
-import type { Tab } from "@/types/tab";
+import type { Tab, TabId } from "@/types/tab";
+import type { MarginMode } from "@/lib/margin-mode";
 import type { Editor } from "@tiptap/core";
 import { FindBar } from "@/components/editor/FindBar";
-import { startWindowDrag } from "@/lib/tauri-commands";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -15,15 +14,20 @@ interface AppShellProps {
   onOpenRules?: () => void;
   currentDoc: Document | null;
   recentDocs: Document[];
-  onSelectRecentDoc: (doc: Document, newTab: boolean) => void;
-  onOpenFilePath: (path: string, newTab: boolean) => void;
+  onSelectRecentDoc: (doc: Document) => void;
+  onOpenFilePath: (path: string) => void;
+  onAddToQueue: (path: string) => void;
   onExport?: () => void;
-  // Tab props
+  // The open tabs are the queue
   tabs: Tab[];
-  activeTabId: string | null;
-  onSelectTab: (id: string) => void;
-  onCloseTab: (id: string) => void;
+  activeTabId: TabId | null;
+  onSelectTab: (id: TabId) => void;
+  /** Take a document out of the queue. */
+  onCloseTab: (id: TabId) => void;
   onReorderTabs: (fromIndex: number, toIndex: number) => void;
+  marginMode: MarginMode;
+  onSetMarginMode: (mode: MarginMode) => void;
+  onShowShortcuts: () => void;
   // Find bar
   editor: Editor | null;
   findBarOpen: boolean;
@@ -36,14 +40,14 @@ interface AppShellProps {
   // Reader layout
   tocElement?: React.ReactNode;
   marginIndicators?: React.ReactNode;
-  /** Pinned to the right end of the chrome tab row (e.g. reader dials). */
-  readerControls?: React.ReactNode;
-  /** Keep the chrome bar open, e.g. while external edits wait for review. */
-  pinChrome?: boolean;
+  /** The View menu, at the right end of the titlebar. */
+  viewMenu: React.ReactNode;
+  /** External-edit review actions, shown in the titlebar while edits wait. */
+  reviewBar?: React.ReactNode;
 }
 
-// Height of ChromeBar (28px title row + 42px tab row).
-const CHROME_HEIGHT = 70;
+// Titlebar height; --titlebar-height in titlebar.css is the same number.
+export const TITLEBAR_HEIGHT = 38;
 
 export function AppShell({
   children,
@@ -53,12 +57,16 @@ export function AppShell({
   recentDocs,
   onSelectRecentDoc,
   onOpenFilePath,
+  onAddToQueue,
   onExport,
   tabs,
   activeTabId,
   onSelectTab,
   onCloseTab,
   onReorderTabs,
+  marginMode,
+  onSetMarginMode,
+  onShowShortcuts,
   editor,
   findBarOpen,
   onCloseFindBar,
@@ -68,52 +76,37 @@ export function AppShell({
   hasSampleContent,
   tocElement,
   marginIndicators,
-  readerControls,
-  pinChrome = false,
+  viewMenu,
+  reviewBar,
 }: AppShellProps) {
-  const chrome = useChrome();
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [openForNewTab, setOpenForNewTab] = useState(false);
+  const [landOn, setLandOn] = useState<"queue" | "files" | undefined>(undefined);
+  const titleRef = useRef<HTMLButtonElement>(null);
+  const openedFromTitleRef = useRef(false);
 
-  // Auto-reveal chrome on mount, hide after 1500ms
-  useEffect(() => {
-    chrome.showChrome(1500);
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const openPalette = useCallback((start?: "queue" | "files") => {
+    openedFromTitleRef.current = start === "queue";
+    setLandOn(start);
+    setPaletteOpen(true);
+  }, []);
 
-  // Re-reveal chrome when a new tab is created (tabs.length increases)
-  const prevTabCountRef = useRef(tabs.length);
-  useEffect(() => {
-    const prev = prevTabCountRef.current;
-    prevTabCountRef.current = tabs.length;
-    if (tabs.length > prev) {
-      chrome.showChrome(1500);
-    }
-  }, [tabs.length]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Cmd+K and Cmd+O to open palette; margin:open-command-palette event as fallback
+  // Cmd+K toggles the palette; Cmd+O (via useTabs, or the menu) opens it too
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") {
         e.preventDefault();
+        openedFromTitleRef.current = false;
+        setLandOn(undefined);
         setPaletteOpen((v) => !v);
       }
-      // Cmd+O is intercepted here; useTabs also dispatches margin:open-command-palette for it
-      // but we suppress the native file dialog path by handling it in the palette
     };
-    const handleOpenPalette = () => setPaletteOpen(true);
+    const handleOpenPalette = () => openPalette("files");
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("margin:open-command-palette", handleOpenPalette);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("margin:open-command-palette", handleOpenPalette);
     };
-  }, []);
-
-  // Cmd+O (via useTabs) opens the palette instead of native file picker
-  useEffect(() => {
-    const handler = () => setPaletteOpen(true);
-    window.addEventListener("margin:open-file-for-tab", handler);
-    return () => window.removeEventListener("margin:open-file-for-tab", handler);
   }, []);
 
   const hasContent = currentDoc !== null || !!hasSampleContent;
@@ -146,45 +139,29 @@ export function AppShell({
     };
   }, [activeTabId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleClosePalette = useCallback(() => { setPaletteOpen(false); setOpenForNewTab(false); }, []);
+  const handleClosePalette = useCallback(() => {
+    setPaletteOpen(false);
+    if (openedFromTitleRef.current) requestAnimationFrame(() => titleRef.current?.focus());
+    openedFromTitleRef.current = false;
+  }, []);
 
   return (
     <div
       className="flex flex-col h-dvh overflow-hidden"
       style={{ backgroundColor: "var(--color-page)", position: "relative" }}
     >
-      {/* Invisible hover hotzone — 24px — triggers chrome reveal + drag */}
-      <div
-        data-tauri-drag-region
-        onMouseEnter={chrome.handleHotzoneEnter}
-        onMouseLeave={chrome.handleChromeLeave}
-        onMouseDown={(e) => { if (e.button === 0) startWindowDrag(); }}
-        style={{
-          position: "absolute",
-          top: 0,
-          left: 0,
-          right: 0,
-          height: 24,
-          zIndex: chrome.chromeVisible ? 0 : 10,
-          pointerEvents: chrome.chromeVisible ? "none" : "auto",
-        }}
-      />
-
-      {/* Auto-collapsing chrome bar — overlays the reader, no reflow */}
-      <ChromeBar
-        isVisible={chrome.chromeVisible || pinChrome}
+      <Titlebar
         tabs={tabs}
         activeTabId={activeTabId}
-        onSelectTab={onSelectTab}
-        onCloseTab={onCloseTab}
-        onReorderTabs={onReorderTabs}
-        onNewTab={() => { setOpenForNewTab(true); setPaletteOpen(true); }}
-        onMouseEnter={chrome.handleChromeEnter}
-        onMouseLeave={chrome.handleChromeLeave}
-        trailing={readerControls}
+        paletteOpen={paletteOpen}
+        titleRef={titleRef}
+        onOpenQueue={() => openPalette("queue")}
+        onOpenFile={() => openPalette("files")}
+        review={reviewBar}
+        viewMenu={viewMenu}
       />
 
-      <FindBar editor={editor} isOpen={findBarOpen} onClose={onCloseFindBar} top={pinChrome ? CHROME_HEIGHT + 12 : 16} />
+      <FindBar editor={editor} isOpen={findBarOpen} onClose={onCloseFindBar} top={TITLEBAR_HEIGHT + 12} />
 
       {welcomeBar}
 
@@ -251,13 +228,7 @@ export function AppShell({
           </div>
         )}
 
-        <div
-          className="h-full overflow-y-auto"
-          data-scroll-container
-          // A pinned chrome bar would cover the document's first lines and
-          // any heading scrolled to the top, so reserve its height.
-          style={pinChrome ? { paddingTop: CHROME_HEIGHT, scrollPaddingTop: CHROME_HEIGHT + 8 } : undefined}
-        >
+        <div className="h-full overflow-y-auto" data-scroll-container>
           {hasContent && (
             <div
               className="reader-grid"
@@ -277,20 +248,29 @@ export function AppShell({
         </div>
       </div>
 
-      {/* Command palette */}
+      {/* Command palette: the queue, every command, and file search */}
       <CommandPalette
         isOpen={paletteOpen}
         onClose={handleClosePalette}
-        openForNewTab={openForNewTab}
+        landOn={landOn}
+        tabs={tabs}
+        activeTabId={activeTabId}
         recentDocs={recentDocs}
+        onSelectTab={onSelectTab}
+        onRemoveTab={onCloseTab}
+        onReorderTabs={onReorderTabs}
         onSelectRecentDoc={onSelectRecentDoc}
         onOpenFilePath={onOpenFilePath}
+        onAddToQueue={onAddToQueue}
+        marginMode={marginMode}
+        onSetMarginMode={onSetMarginMode}
         onExport={onExport}
         onOpenSettings={onOpenSettings}
         onOpenRules={onOpenRules}
-        onCloseTab={tabs.length > 0 && activeTabId ? () => onCloseTab(activeTabId) : undefined}
+        onDone={tabs.length > 0 && activeTabId ? () => onCloseTab(activeTabId) : undefined}
         onOpenFind={onOpenFind}
         onLearn={onLearn}
+        onShowShortcuts={onShowShortcuts}
       />
 
       {/* Dev mode indicator */}

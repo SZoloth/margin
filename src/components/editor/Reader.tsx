@@ -48,6 +48,10 @@ interface ReaderProps {
   content: string;
   onUpdate: (content: string) => void;
   isLoading: boolean;
+  /** Another document is on its way in: the editor takes no edits, typed or programmatic, and the reader ignores input. */
+  locked?: boolean;
+  /** The editor takes no edits, for a diff review. The reader still takes clicks. */
+  readOnly?: boolean;
   onEditorReady?: (editor: Editor) => void;
   /** Called synchronously on every edit, before the debounced serialization. */
   onDirtyEdit?: () => void;
@@ -67,7 +71,7 @@ function changesOnlyAnnotations(tr: Transaction): boolean {
   );
 }
 
-export function Reader({ content, onUpdate, isLoading, onEditorReady, onDirtyEdit, reviewMarks = false }: ReaderProps) {
+export function Reader({ content, onUpdate, isLoading, locked = false, readOnly = false, onEditorReady, onDirtyEdit, reviewMarks = false }: ReaderProps) {
   const isExternalUpdate = useRef(false);
   const lastEmittedMarkdownRef = useRef<string | null>(null);
   const emitTimerRef = useRef<number | null>(null);
@@ -137,6 +141,13 @@ export function Reader({ content, onUpdate, isLoading, onEditorReady, onDirtyEdi
     },
   });
 
+  // The one place that decides whether the editor takes edits. Shortcuts that edit through the
+  // editor (accept a catch, accept all) already refuse when it is not editable.
+  useEffect(() => {
+    if (!editor || editor.isDestroyed) return;
+    editor.setEditable(!locked && !readOnly, false);
+  }, [editor, locked, readOnly]);
+
   useEffect(() => {
     if (editor && onEditorReady) {
       onEditorReady(editor);
@@ -164,8 +175,10 @@ export function Reader({ content, onUpdate, isLoading, onEditorReady, onDirtyEdi
 
   return (
     <div
+      inert={locked}
+      aria-busy={locked || undefined}
       style={{
-        opacity: isLoading ? 0.5 : 1,
+        opacity: isLoading || locked ? 0.5 : 1,
         transition: isLoading ? "none" : "opacity 200ms var(--ease-entrance)",
       }}
     >
