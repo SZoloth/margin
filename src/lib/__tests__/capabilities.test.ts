@@ -24,6 +24,10 @@ describe("Tauri capabilities", () => {
     expect(granted).not.toContain("fs:allow-read");
     expect(granted).not.toContain("fs:allow-write");
     expect(granted).not.toContain("fs:scope");
+    // Since tauri-plugin-fs 2.7, fs:default's app-directory scopes apply to every fs command,
+    // including writeTextFile. Keep only its deny list.
+    expect(granted).not.toContain("fs:default");
+    expect(granted).toContain("fs:deny-default");
     const claudeDir = "$HOME/Library/Application Support/Claude";
     for (const permission of ["fs:allow-read-text-file", "fs:allow-write-text-file", "fs:allow-mkdir", "fs:allow-exists"]) {
       const entry = capabilities.permissions.find(
@@ -33,6 +37,16 @@ describe("Tauri capabilities", () => {
       expect(paths.length, permission).toBeGreaterThan(0);
       for (const path of paths) expect(path.startsWith(claudeDir), `${permission}: ${path}`).toBe(true);
     }
+  });
+
+  // Paths picked in a webview dialog or dropped on the window join the fs scope for every
+  // command, writeTextFile included. Margin's pickers run in Rust and it handles no drops.
+  it("add no picked or dropped paths to the fs scope", () => {
+    expect(granted.filter((p) => p.startsWith("dialog:"))).toEqual([]);
+    const conf = JSON.parse(
+      readFileSync(join(__dirname, "../../../src-tauri/tauri.conf.json"), "utf8"),
+    ) as { plugins?: { fs?: { scopeDroppedPaths?: boolean } } };
+    expect(conf.plugins?.fs?.scopeDroppedPaths).toBe(false);
   });
 
   it("let the titlebar move the window", () => {
