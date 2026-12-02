@@ -106,7 +106,8 @@ export function SegmentedControl<T extends string>({
           onClick={() => onChange(option.value)}
           onKeyDown={handleKeyDown}
           className={cn(
-            // 28px to the eye, 44px to the pointer: the ::before strip extends the hit area 8px above and below.
+            // 28px to the eye, 44px to the pointer (docs/design-rules.md): the ::before strip adds 8px above
+            // and below. Callers leave at least 6px over the track, so the strip never reaches a label.
             "relative z-10 h-7 cursor-pointer px-3 text-[length:var(--text-ui)] transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
             option.value === value
               ? "font-semibold text-[var(--color-text-primary)]"

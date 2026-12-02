@@ -20,12 +20,11 @@ interface ReaderSettingsProps {
   anchorRef: React.RefObject<HTMLElement | null>;
 }
 
+// Same as the palette's and Settings' section labels: 12px, sentence case.
 const rowLabel: React.CSSProperties = {
-  fontSize: "var(--text-xs)",
+  fontSize: "var(--text-sm)",
   fontWeight: 600,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  color: "var(--color-text-tertiary)",
+  color: "var(--color-text-secondary)",
   fontFamily: "var(--font-sans)",
 };
 
@@ -130,7 +129,7 @@ export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRe
                 : "opacity 120ms var(--ease-exit), transform 120ms var(--ease-exit)",
             }}
           >
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={rowLabel}>Typeface</span>
               <SegmentedControl
                 options={FONT_FAMILY_OPTIONS}
@@ -139,7 +138,7 @@ export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRe
                 ariaLabel="Typeface"
               />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={rowLabel}>Size</span>
               <SegmentedControl
                 options={FONT_SIZE_OPTIONS}
@@ -148,7 +147,7 @@ export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRe
                 ariaLabel="Font size"
               />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={rowLabel}>Spacing</span>
               <SegmentedControl
                 options={LINE_SPACING_OPTIONS}
@@ -157,7 +156,7 @@ export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRe
                 ariaLabel="Line spacing"
               />
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <span style={rowLabel}>Width</span>
               <SegmentedControl
                 options={READER_WIDTH_OPTIONS}
@@ -193,7 +192,7 @@ export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRe
                 }}
                 disabled={isRecommended}
                 style={{
-                  fontSize: "var(--text-xs)",
+                  fontSize: "var(--text-sm)",
                   fontWeight: 500,
                   color: isRecommended
                     ? "var(--color-text-tertiary)"
