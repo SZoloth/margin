@@ -112,36 +112,28 @@ function ranked<T>(items: T[], rankOf: (item: T) => number | null): T[] {
 
 const homeShort = (path: string) => path.replace(/^\/Users\/[^/]+/, "~");
 
+// One quiet run of glyphs ("⌘⇧L"), the way macOS menus show keys, not a box per key.
 function Keys({ keys }: { keys: readonly string[] }) {
   return (
-    <span style={{ display: "flex", alignItems: "center", gap: 2, flexShrink: 0 }}>
-      {keys.map((k, i) => (
-        <kbd
-          key={i}
-          style={{
-            fontFamily: "var(--font-mono)",
-            fontSize: 11,
-            padding: "1px 5px",
-            borderRadius: 4,
-            border: "1px solid var(--color-border)",
-            backgroundColor: "var(--color-surface-subtle)",
-            color: "var(--color-text-secondary)",
-            lineHeight: 1.6,
-          }}
-        >
-          {k}
-        </kbd>
-      ))}
-    </span>
+    <kbd
+      style={{
+        flexShrink: 0,
+        fontFamily: "var(--font-sans)",
+        fontSize: 12,
+        letterSpacing: "0.04em",
+        color: "var(--color-text-secondary)",
+        fontVariantNumeric: "tabular-nums",
+      }}
+    >
+      {keys.join("")}
+    </kbd>
   );
 }
 
 const sectionLabel: React.CSSProperties = {
-  padding: "8px 14px 4px",
-  fontSize: 10,
+  padding: "10px 14px 4px",
+  fontSize: 11.5,
   fontWeight: 600,
-  letterSpacing: "0.07em",
-  textTransform: "uppercase",
   color: "var(--color-text-tertiary)",
   fontFamily: "var(--font-sans)",
 };
