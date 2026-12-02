@@ -5,7 +5,7 @@ Margin shows one document at a time. The open documents are a reading queue: the
 ## Sub-features
 
 - The title drops a leading date, the extension and the dashes ("2026-11-11-launch-timeline.md" reads "Launch timeline"). An article keeps its own title.
-- ⌘K (or a click on the title) opens the palette: Now reading, Up next with ⌘2–9 hints, Actions with their keys, Recent files. Typing filters all of them together; file search (index and mdfind) stays. Opening from the title selects the first Up next row.
+- ⌘K (or a click on the title) opens the palette: Now reading, Up next with ⌘2–9 hints, Actions with their keys, Recent files. Typing filters all of them together; file search (index and mdfind) stays. Opening from the title selects the first Up next row. ⌘O and the + button select the first recent file, or Browse files when there are none.
 - In Up next, ⌥↑↓ reorders the selected row and ⌘⌫ removes it. On a file, ⌘↵ adds it to the queue without opening it. The footer names the keys for the selected row.
 - ⌘W is "done, next": the current document closes and the next in Up next opens, wrapping round, with a toast ("Done. Now reading …" or "Queue empty"). A document with unsaved edits asks first. ⌃Tab and ⌃⇧Tab walk the queue; ⌘1 is the current document, ⌘2 the first in Up next.
 - The View menu holds the Margin All/Notes/Off control, "Text size and font…", "Learn from this document" and "Shortcuts", each with its key.
@@ -19,7 +19,7 @@ Look at the top of the window: the title, then ⌘K. Press ⌘/ for every key.
 
 `node .claude/skills/verify-margin/scripts/drive.mjs queue --theme both`
 
-Starts from the first-run draft (the first document in the queue), opens Teardown, Priya reply and UI audit by typing part of each name into ⌘K, adds Holiday sale plan with ⌘↵ (it must come last in Up next and not open), and checks the title, the "N up next" badge, a 38px titlebar and that the first paragraph sits below it. Opens ⌘K and checks Now reading, Up next (with ⌘ hints) and Actions, reorders with ⌥↓, filters for "notes" and runs "Margin: Notes" (checks `data-margin-mode`). Presses ⌘W through the queue (wrapping to the head), checks the toasts and that the badge goes when one document is left, then opens the palette from the title and checks focus returns to it on Escape. Opens the View menu and the ⌘/ sheet (Queue group). Proof: screenshots `titlebar`, `palette`, `palette-reordered`, `palette-filtered`, `done-next`, `palette-empty-queue`, `view-menu`, `shortcut-sheet`, `queue-empty`.
+Starts from the first-run draft (the first document in the queue), presses ⌘O and checks the palette starts on a recent file or Browse files, opens Teardown, Priya reply and UI audit by typing part of each name into ⌘K, adds Holiday sale plan with ⌘↵ (it must come last in Up next and not open), and checks the title, the "N up next" badge, a 38px titlebar and that the first paragraph sits below it. Opens ⌘K and checks Now reading, Up next (with ⌘ hints) and Actions, reorders with ⌥↓, filters for "notes" and runs "Margin: Notes" (checks `data-margin-mode`). Presses ⌘W through the queue (wrapping to the head), checks the toasts and that the badge goes when one document is left, then opens the palette from the title and checks focus returns to it on Escape. Opens the View menu and the ⌘/ sheet (Queue group). Proof: screenshots `titlebar`, `palette-open-file`, `palette`, `palette-reordered`, `palette-filtered`, `done-next`, `palette-empty-queue`, `view-menu`, `shortcut-sheet`, `queue-empty`.
 
 ## Gotchas
 

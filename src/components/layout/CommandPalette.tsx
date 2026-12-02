@@ -28,8 +28,8 @@ interface FtsResult {
 interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Open with the first Up next row selected: the title button's way in. */
-  selectQueue?: boolean;
+  /** Where the selection starts: the first Up next row (the title button), the first recent file or Browse files (Open, ⌘O), or the top row. */
+  landOn?: "queue" | "files";
   tabs: Tab[];
   activeTabId: TabId | null;
   recentDocs: Document[];
@@ -270,7 +270,7 @@ function footerFor(row: Row | undefined, searching: boolean): React.ReactNode {
 export function CommandPalette({
   isOpen,
   onClose,
-  selectQueue = false,
+  landOn,
   tabs,
   activeTabId,
   recentDocs,
@@ -380,7 +380,10 @@ export function CommandPalette({
   }
 
   const rows = sections.flatMap((s) => s.rows);
-  const selectedIndex = Math.max(0, rows.findIndex((r) => r.key === selectedKey));
+  // Open and ⌘O are for opening a file: start on the first recent file (not an article), or on Browse files when there are none.
+  // Derived, so a recent list that arrives after the palette opened still counts.
+  const filesKey = landOn === "files" && !needle ? (recentRows.find((r) => r.doc.source === "file")?.key ?? "action:browse-files") : null;
+  const selectedIndex = Math.max(0, rows.findIndex((r) => r.key === (selectedKey ?? filesKey)));
   const selectedRow: Row | undefined = rows[selectedIndex];
 
   // FTS5 search — fires immediately on keystroke (~1-5ms local SQLite)
@@ -447,12 +450,17 @@ export function CommandPalette({
     }
     const { current: now, upNext: next } = tabsRef.current;
     const first = next[0];
-    setSelectedKey(selectQueue ? (first ? `queue:${first}` : now ? `now:${now}` : null) : null);
+    setSelectedKey(landOn === "queue" ? (first ? `queue:${first}` : now ? `now:${now}` : null) : null);
     // Double rAF to ensure animated presence has rendered the input
     requestAnimationFrame(() => {
       requestAnimationFrame(() => inputRef.current?.focus());
     });
-  }, [isOpen, selectQueue]);
+  }, [isOpen, landOn]);
+
+  // Once a recent file is the landing row, keep it there: a refresh that reorders recents must not move what Enter opens.
+  useEffect(() => {
+    if (selectedKey === null && filesKey?.startsWith("recent:")) setSelectedKey(filesKey);
+  }, [selectedKey, filesKey]);
 
   // The tab shortcuts (⌘W, ⌘1–9, ⌃Tab) act on the document behind, whether typed or sent
   // by the File menu; the palette gets out of their way.
@@ -476,13 +484,14 @@ export function CommandPalette({
   useEffect(() => {
     if (!selectedRow) return;
     listRef.current?.querySelector(`[data-row-key="${CSS.escape(selectedRow.key)}"]`)?.scrollIntoView?.({ block: "nearest" });
-  }, [selectedRow?.key]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [selectedRow?.key, presence.isMounted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const activate = (row: Row | undefined, addToQueue: boolean) => {
       if (!row) return;
       switch (row.kind) {
         case "now":
           onClose();
+          onSelectTab(row.tab.id);
           return;
         case "queue":
           onClose();

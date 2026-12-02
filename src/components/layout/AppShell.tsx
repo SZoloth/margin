@@ -80,13 +80,13 @@ export function AppShell({
   reviewBar,
 }: AppShellProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [selectQueue, setSelectQueue] = useState(false);
+  const [landOn, setLandOn] = useState<"queue" | "files" | undefined>(undefined);
   const titleRef = useRef<HTMLButtonElement>(null);
   const openedFromTitleRef = useRef(false);
 
-  const openPalette = useCallback((fromTitle = false) => {
-    openedFromTitleRef.current = fromTitle;
-    setSelectQueue(fromTitle);
+  const openPalette = useCallback((start?: "queue" | "files") => {
+    openedFromTitleRef.current = start === "queue";
+    setLandOn(start);
     setPaletteOpen(true);
   }, []);
 
@@ -96,11 +96,11 @@ export function AppShell({
       if ((e.metaKey || e.ctrlKey) && e.code === "KeyK") {
         e.preventDefault();
         openedFromTitleRef.current = false;
-        setSelectQueue(false);
+        setLandOn(undefined);
         setPaletteOpen((v) => !v);
       }
     };
-    const handleOpenPalette = () => openPalette();
+    const handleOpenPalette = () => openPalette("files");
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("margin:open-command-palette", handleOpenPalette);
     return () => {
@@ -155,8 +155,8 @@ export function AppShell({
         activeTabId={activeTabId}
         paletteOpen={paletteOpen}
         titleRef={titleRef}
-        onOpenQueue={() => openPalette(true)}
-        onOpenFile={() => openPalette()}
+        onOpenQueue={() => openPalette("queue")}
+        onOpenFile={() => openPalette("files")}
         review={reviewBar}
         viewMenu={viewMenu}
       />
@@ -252,7 +252,7 @@ export function AppShell({
       <CommandPalette
         isOpen={paletteOpen}
         onClose={handleClosePalette}
-        selectQueue={selectQueue}
+        landOn={landOn}
         tabs={tabs}
         activeTabId={activeTabId}
         recentDocs={recentDocs}

@@ -478,6 +478,19 @@ const journeys = {
     const first = await titlebarState(page);
     if (first.title !== "First draft" || first.badge !== null) throw new Error(`titlebar at start: ${JSON.stringify(first)}`);
 
+    // ⌘O is for opening a file: the palette starts on a recent file, or Browse files, never on Now reading.
+    await page.keyboard.press(`${MOD}+o`);
+    await page.getByRole("combobox").waitFor();
+    await page.waitForTimeout(250); // the palette fades in
+    const picked = await page.getByRole("option", { selected: true }).evaluate((el) => ({
+      text: el.textContent?.trim() ?? "",
+      section: el.closest('[role="group"]')?.getAttribute("aria-label") ?? null,
+    }));
+    if (picked.section !== "Recent files" && !picked.text.startsWith("Browse files")) throw new Error(`⌘O selected ${JSON.stringify(picked)}`);
+    await ctx.shot("palette-open-file");
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(350);
+
     await openFileViaPalette(page, "teardown", "TEARDOWN.md", "Teardown");
     await page.waitForTimeout(350); // the palette's exit fade
     const two = await titlebarState(page);

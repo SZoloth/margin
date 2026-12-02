@@ -33,8 +33,8 @@ const recentDoc = (id: string, title: string): Document => ({
   created_at: 0,
 });
 
-function setup(over: Partial<React.ComponentProps<typeof CommandPalette>> = {}) {
-  const props = {
+function baseProps() {
+  return {
     isOpen: true,
     onClose: vi.fn(),
     tabs: [] as Tab[],
@@ -49,8 +49,11 @@ function setup(over: Partial<React.ComponentProps<typeof CommandPalette>> = {}) 
     marginMode: "all" as const,
     onSetMarginMode: vi.fn(),
     onOpenSettings: vi.fn(),
-    ...over,
   };
+}
+
+function setup(over: Partial<React.ComponentProps<typeof CommandPalette>> = {}) {
+  const props = { ...baseProps(), ...over };
   render(<CommandPalette {...props} />);
   return props;
 }
@@ -121,8 +124,65 @@ describe("CommandPalette queue", () => {
   });
 
   it("opens with Up next selected when the title button opened it", () => {
-    setup({ tabs: queue, activeTabId: "a", selectQueue: true });
+    setup({ tabs: queue, activeTabId: "a", landOn: "queue" });
     expect(selectedOption().textContent).toContain("Launch timeline");
+  });
+
+  it("opens on the first recent file when Open asked for a file", () => {
+    setup({ tabs: queue, activeTabId: "a", landOn: "files", recentDocs: [recentDoc("r1", "essay-draft.md"), recentDoc("r2", "older.md")] });
+    expect(selectedOption().textContent).toContain("essay-draft.md");
+  });
+
+  it("opens an empty queue on the first recent file, not on a margin mode", () => {
+    const { onSelectRecentDoc } = setup({ landOn: "files", recentDocs: [recentDoc("r1", "essay-draft.md")] });
+    expect(selectedOption().textContent).toContain("essay-draft.md");
+    press({ key: "Enter" });
+    expect(onSelectRecentDoc).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }));
+  });
+
+  it("opens on Browse files when there are no recent files", () => {
+    setup({ tabs: queue, activeTabId: "a", landOn: "files" });
+    expect(selectedOption().textContent).toContain("Browse files");
+  });
+
+  it("skips a recent article for the first recent file", () => {
+    const article = { ...recentDoc("art", "Some article"), source: "keep-local" as const, file_path: null, keep_local_id: "kl" };
+    setup({ landOn: "files", recentDocs: [article, recentDoc("r1", "essay-draft.md")] });
+    expect(selectedOption().textContent).toContain("essay-draft.md");
+  });
+
+  it("opens on Browse files when the only recent documents are articles", () => {
+    const article = { ...recentDoc("art", "Some article"), source: "keep-local" as const, file_path: null, keep_local_id: "kl" };
+    setup({ landOn: "files", recentDocs: [article] });
+    expect(selectedOption().textContent).toContain("Browse files");
+  });
+
+  it("does not offer a queued document as the recent file to open", () => {
+    setup({ tabs: queue, activeTabId: "a", landOn: "files", recentDocs: [recentDoc("doc-b", "launch.md")] });
+    expect(selectedOption().textContent).toContain("Browse files");
+  });
+
+  it("lands on the first recent file once the list arrives after the palette opened", () => {
+    const props = { tabs: [] as Tab[], activeTabId: null, landOn: "files" as const };
+    const { rerender } = render(<CommandPalette {...baseProps()} {...props} />);
+    expect(selectedOption().textContent).toContain("Browse files");
+    rerender(<CommandPalette {...baseProps()} {...props} recentDocs={[recentDoc("r1", "late.md")]} />);
+    expect(selectedOption().textContent).toContain("late.md");
+  });
+
+  it("chooses the current document on Enter in Now reading, so one that failed to open can be tried again", () => {
+    const { onSelectTab, onClose } = setup({ tabs: queue, activeTabId: "a" });
+    press({ key: "Enter" });
+    expect(onSelectTab).toHaveBeenCalledWith("a");
+    expect(onClose).toHaveBeenCalled();
+  });
+
+  it("keeps the landing file when the recent list reorders under it", () => {
+    const props = { tabs: [] as Tab[], activeTabId: null, landOn: "files" as const };
+    const { rerender } = render(<CommandPalette {...baseProps()} {...props} recentDocs={[recentDoc("r1", "first.md"), recentDoc("r2", "second.md")]} />);
+    expect(selectedOption().textContent).toContain("first.md");
+    rerender(<CommandPalette {...baseProps()} {...props} recentDocs={[recentDoc("r2", "second.md"), recentDoc("r1", "first.md")]} />);
+    expect(selectedOption().textContent).toContain("first.md");
   });
 
   it("opens the selected queue row on Enter", () => {
@@ -134,7 +194,7 @@ describe("CommandPalette queue", () => {
   });
 
   it("reorders the selected Up next row with ⌥↑↓ and removes it with ⌘⌫", () => {
-    const { onReorderTabs, onRemoveTab } = setup({ tabs: queue, activeTabId: "a", selectQueue: true });
+    const { onReorderTabs, onRemoveTab } = setup({ tabs: queue, activeTabId: "a", landOn: "queue" });
     press({ key: "ArrowDown", altKey: true });
     expect(onReorderTabs).toHaveBeenCalledWith(1, 2);
     press({ key: "Backspace", metaKey: true });
@@ -150,7 +210,7 @@ describe("CommandPalette queue", () => {
   });
 
   it("names the keys for the kind of row selected", () => {
-    setup({ tabs: queue, activeTabId: "a", selectQueue: true, recentDocs: [recentDoc("r", "essay-draft.md")] });
+    setup({ tabs: queue, activeTabId: "a", landOn: "queue", recentDocs: [recentDoc("r", "essay-draft.md")] });
     const footer = () => screen.getByRole("dialog").lastElementChild!.textContent;
     expect(footer()).toBe("↵open⌥↑↓reorder⌘⌫remove");
     press({ key: "ArrowDown" });
