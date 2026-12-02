@@ -46,7 +46,8 @@ export function applyAcceptedCorrection(
   matchText: string,
   suggestedEdit: string,
 ): boolean {
-  if (!matchText) return false;
+  // Locked while another document loads, or read-only for a diff review: the correction stays pending.
+  if (!editor.isEditable || !matchText) return false;
   const targetSegments: TextSegment[] = [];
 
   editor.state.doc.descendants((node, pos) => {

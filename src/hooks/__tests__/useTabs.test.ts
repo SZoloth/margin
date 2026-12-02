@@ -381,6 +381,23 @@ describe("useTabs", () => {
     });
   });
 
+  describe("snapshotActive on a tab restored from the last session", () => {
+    it("an empty reader does not file an empty cache under a tab that never loaded", async () => {
+      mockGetOpenTabs.mockResolvedValue([
+        makePersistedTab("t1", "a", 0, true),
+        makePersistedTab("t2", "b", 1, false),
+      ]);
+      mockGetRecentDocuments.mockResolvedValue([makeDoc("a", "Alpha"), makeDoc("b", "Beta")]);
+      mockReadFile.mockResolvedValue("text");
+      const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));
+      await flushMount();
+      // t2 was never opened, so it has no cache. Go to it while the reader is still empty.
+      act(() => result.current.switchTab("t2"));
+      act(() => result.current.snapshotActive());
+      expect(result.current.getCachedTab("t2")).toBeUndefined();
+    });
+  });
+
   describe("addToQueue", () => {
     it("lines a document up last in Up next, without opening it or reading its text", async () => {
       const { result } = renderHook(() => useTabs({ snapshotFn: makeSnapshotFn() }));

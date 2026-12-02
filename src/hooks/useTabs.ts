@@ -200,10 +200,11 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed, onCurrentD
     const currentId = activeTabIdRef.current;
     if (!currentId) return;
     const data = snapshotFnRef.current();
-    // A tab that has not loaded yet still shows the previous document. Never file that under it.
+    // A tab that has not loaded yet still shows the previous document, or nothing. Never file that under it.
     const owner = tabsRef.current.find((t) => t.id === currentId);
-    const waiting = tabCaches.current.get(currentId)?.unloaded === true;
-    if (data.document ? owner?.documentId && data.document.id !== owner.documentId : waiting) return;
+    const cache = tabCaches.current.get(currentId);
+    const notLoaded = !cache || cache.unloaded === true;
+    if (data.document ? owner?.documentId && data.document.id !== owner.documentId : notLoaded && owner?.documentId) return;
     tabCaches.current.set(currentId, {
       document: data.document,
       content: data.content,

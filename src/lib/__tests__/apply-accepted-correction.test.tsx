@@ -106,4 +106,30 @@ describe("applyAcceptedCorrection", () => {
     expect(editorRef!.getHTML()).toBe(before);
     expect(editorRef!.getText()).toContain("KEEP THIS");
   });
+
+  it("refuses while another document loads, leaving the correction pending", async () => {
+    let editorRef: Editor | null = null;
+    const props = {
+      content: '<p><mark data-color="yellow" data-highlight-id="h-1">duplicate phrase</mark></p>',
+      onUpdate: () => {},
+      isLoading: false,
+      onEditorReady: (editor: Editor) => {
+        editorRef = editor;
+      },
+    };
+    const { rerender } = render(<Reader {...props} locked />);
+    await waitFor(() => {
+      expect(editorRef).toBeTruthy();
+    });
+
+    act(() => {
+      expect(applyAcceptedCorrection(editorRef!, "h-1", "duplicate phrase", "specific phrase")).toBe(false);
+    });
+    expect(editorRef!.getHTML()).toContain("duplicate phrase");
+
+    act(() => rerender(<Reader {...props} locked={false} />));
+    act(() => {
+      expect(applyAcceptedCorrection(editorRef!, "h-1", "duplicate phrase", "specific phrase")).toBe(true);
+    });
+  });
 });

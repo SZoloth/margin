@@ -29,6 +29,7 @@ import { useKeepLocal } from "@/hooks/useKeepLocal";
 import { useFileWatcher } from "@/hooks/useFileWatcher";
 import { useSearch } from "@/hooks/useSearch";
 import { useTabs } from "@/hooks/useTabs";
+import { useTabLoader, type TabRead } from "@/hooks/useTabLoader";
 import { useTableOfContents } from "@/hooks/useTableOfContents";
 import { useSettings } from "@/hooks/useSettings";
 // Settings (incl. Style Memory + Dashboard) is rarely on the launch path —
@@ -190,6 +191,7 @@ export default function App() {
       prevDocIdRef.current = null;
       prevActiveTabIdRef.current = null;
       lastRestoredDocId.current = null;
+      tabLoader.cancel();
       doc.restoreFromCache(null, "", null, false);
       annotations.reset();
       setFocusHighlightId(null);
@@ -200,11 +202,6 @@ export default function App() {
       setOnboardingToast(next ? `Done. Now reading ${readableTitle(next.title, next.source)}` : "Queue empty");
     },
   });
-  const activeTabIdRef = useRef(tabsHook.activeTabId);
-  activeTabIdRef.current = tabsHook.activeTabId;
-  const tabsRef = useRef(tabsHook.tabs);
-  tabsRef.current = tabsHook.tabs;
-  const [pendingLoadTabId, setPendingLoadTabId] = useState<string | null>(null);
   const unsavedDialog = useAnimatedPresence(!!tabsHook.pendingCloseTabId, 200);
 
   // Cmd+O is now handled by AppShell (opens command palette)
@@ -229,80 +226,64 @@ export default function App() {
     openAsNewTabRef.current = true;
   }, [doc.currentDoc?.id, tabsHook.isReady]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const tabLoader = useTabLoader({
+    tabs: tabsHook.tabs,
+    activeTabId: tabsHook.activeTabId,
+    getCachedTab: tabsHook.getCachedTab,
+    switchTab: tabsHook.switchTab,
+    read: async (tab, cache): Promise<TabRead> => {
+      // The recent list is short; the queue can hold documents past its end.
+      const found =
+        cache?.document ??
+        doc.recentDocs.find((d) => d.id === tab.documentId) ??
+        (await getRecentDocuments(100)).find((d) => d.id === tab.documentId);
+      if (!found) throw new Error("document not found");
+      if (found.source === "file" && found.file_path) {
+        const loaded = await doc.loadFileDocument(found.file_path);
+        return { doc: loaded.doc, content: loaded.content, filePath: found.file_path, listedAs: loaded.doc.id };
+      }
+      if (found.source === "keep-local" && found.keep_local_id) {
+        const markdown = await keepLocal.getContent(found.keep_local_id);
+        return { doc: await doc.loadKeepLocalDocument(found), content: markdown, filePath: null, listedAs: found.id };
+      }
+      throw new Error("document has no source to read");
+    },
+    show: (read) => {
+      // The tab list already holds this document under its listed id; keep the doc-change effect from adding another tab.
+      prevDocIdRef.current = read.listedAs;
+      if (read.doc.id !== read.listedAs) openAsNewTabRef.current = false;
+      doc.restoreFromCache(read.doc, read.content, read.filePath, false);
+      doc.refreshRecentDocs();
+    },
+    showNothing: () => doc.restoreFromCache(null, "", null, false),
+    onUnreadable: (tab, err) => {
+      console.error("Failed to load queued document:", err);
+      setErrorToast({
+        message:
+          tab.source === "keep-local"
+            ? "Could not restore article — is keep-local running?"
+            : `Could not open ${readableTitle(tab.title, tab.source)}`,
+        id: ++errorIdRef.current,
+      });
+    },
+  });
+
+  // Choosing the tab that failed to open is how it gets another try.
+  const selectTab = (id: string) => {
+    if (!tabLoader.retry(id)) tabsHook.switchTab(id);
+  };
+
   // When activeTabId changes, restore the cached tab state
   const prevActiveTabIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!tabsHook.activeTabId || tabsHook.activeTabId === prevActiveTabIdRef.current) return;
-    const fromTabId = prevActiveTabIdRef.current;
     prevActiveTabIdRef.current = tabsHook.activeTabId;
 
     const cache = tabsHook.getCachedTab(tabsHook.activeTabId);
-    setPendingLoadTabId(null);
 
-    if (!cache || cache.unloaded) {
-      // Tab was restored from persistence or queued, but never loaded.
-      // Find the document and load it from disk.
-      const tab = tabsHook.tabs.find((t) => t.id === tabsHook.activeTabId);
-      if (tab?.documentId) {
-        // The recent list is short; the queue can hold documents past its end.
-        const lookup = async (): Promise<Document | undefined> =>
-          cache?.document ??
-          doc.recentDocs.find((d) => d.id === tab.documentId) ??
-          (await getRecentDocuments(100)).find((d) => d.id === tab.documentId);
-        const tabId = tab.id;
-        // The reader still shows the previous document until the file arrives; keep it from taking edits.
-        setPendingLoadTabId(tabId);
-        const settle = () => setPendingLoadTabId((cur) => (cur === tabId ? null : cur));
-        // If the file cannot be read, go back to where the reader still is.
-        const giveUp = () => {
-          if (activeTabIdRef.current !== tabId) return;
-          // Back to where the reader still is, unless that tab has since been closed; then any tab that is loaded.
-          const open = tabsRef.current.filter((t) => t.id !== tabId);
-          const back =
-            open.find((t) => t.id === fromTabId) ??
-            open.find((t) => tabsHook.getCachedTab(t.id)?.unloaded !== true);
-          if (back) {
-            tabsHook.switchTab(back.id);
-          } else {
-            // Nothing left that can open: drop the failed entry and empty the reader rather than show another document under its title.
-            doc.restoreFromCache(null, "", null, false);
-            tabsHook.forceCloseTab(tabId);
-          }
-        };
-        void lookup()
-          .then((recentDoc) => {
-            if (!recentDoc) throw new Error("document not found");
-            if (recentDoc.source === "file" && recentDoc.file_path) {
-              const path = recentDoc.file_path;
-              return doc.loadFileDocument(path).then(({ doc: loaded, content }) => {
-                // Moved on to another tab while the file was being read: leave that tab alone.
-                if (activeTabIdRef.current !== tabId) return;
-                prevDocIdRef.current = loaded.id;
-                doc.restoreFromCache(loaded, content, path, false);
-                doc.refreshRecentDocs();
-                settle();
-              });
-            } else if (recentDoc.source === "keep-local" && recentDoc.keep_local_id) {
-              return keepLocal.getContent(recentDoc.keep_local_id).then((markdown) => {
-                if (activeTabIdRef.current !== tabId) return;
-                prevDocIdRef.current = recentDoc.id;
-                openAsNewTabRef.current = false;
-                void doc.openKeepLocalArticle(recentDoc, markdown);
-                settle();
-              }).catch((err: unknown) => {
-                console.error("Failed to restore keep-local article:", err);
-                setErrorToast({ message: "Could not restore article — is keep-local running?", id: ++errorIdRef.current });
-                giveUp();
-              });
-            }
-          })
-          .catch((err: unknown) => {
-            console.error("Failed to load queued document:", err);
-            setErrorToast({ message: `Could not open ${readableTitle(tab.title, tab.source)}`, id: ++errorIdRef.current });
-            giveUp();
-            settle();
-          });
-      }
+    // Tabs restored from the last session or queued unopened load their text from disk. The loader
+    // reads it, and the reader stays locked until it arrives.
+    if (tabLoader.activate(tabsHook.activeTabId) !== "cached" || !cache) {
       // Close any open highlight thread
       setFocusHighlightId(null);
       setAnchorRect(null);
@@ -741,12 +722,6 @@ export default function App() {
     }
   }, [diffReview.mode, diffReview.changes, diffReview.getFinalContent, diffReview.reset, doc.setContent]);
 
-  // Toggle editor editable based on diff review mode
-  useEffect(() => {
-    if (!editor) return;
-    editor.setEditable(diffReview.mode === "idle", false);
-  }, [editor, diffReview.mode]);
-
   const diffControlFromElement = useCallback((changeId: string, el: HTMLElement) => {
     const rect = el.getBoundingClientRect();
     setDiffControlState({ changeId, top: rect.top, right: window.innerWidth - rect.right + 8 });
@@ -1136,7 +1111,8 @@ export default function App() {
   // Returns the ids of the rows that now own the ranges, in document order.
   const persistHighlight = useCallback(
     async (color: string, from: number, to: number): Promise<string[]> => {
-      if (!editor || !doc.currentDoc) return [];
+      // The reader still shows the document being switched away from; a mark now would land in a draft that is already filed.
+      if (!editor || !doc.currentDoc || tabLoader.isLoading()) return [];
       const markType = editor.state.schema.marks.highlight;
       if (!markType) return [];
 
@@ -1412,7 +1388,7 @@ export default function App() {
   // visual-only marks are cleared within the selection only. One undo toast
   // covers the batch.
   const handleRemoveHighlights = useCallback(async () => {
-    if (!editor) return;
+    if (!editor || tabLoader.isLoading()) return;
     const { from, to, empty } = editor.state.selection;
     if (empty || from === to) return;
 
@@ -1928,7 +1904,7 @@ export default function App() {
       // Already open in another tab: show it and its draft, don't reload.
       const openTabId = tabsHook.findTabFor({ documentId: recentDoc.id });
       if (openTabId) {
-        tabsHook.switchTab(openTabId);
+        selectTab(openTabId);
         return;
       }
 
@@ -1967,7 +1943,7 @@ export default function App() {
         // Already open: show that tab and its draft instead of reloading from disk.
         const openTabId = tabsHook.findTabFor({ filePath: path });
         if (openTabId) {
-          tabsHook.switchTab(openTabId);
+          selectTab(openTabId);
           return;
         }
         openAsNewTabRef.current = true;
@@ -1995,7 +1971,7 @@ export default function App() {
       }}
       tabs={tabsHook.tabs}
       activeTabId={tabsHook.activeTabId}
-      onSelectTab={tabsHook.switchTab}
+      onSelectTab={selectTab}
       onCloseTab={tabsHook.closeTab}
       onReorderTabs={tabsHook.reorderTabs}
       editor={editor}
@@ -2023,16 +1999,19 @@ export default function App() {
       onShowShortcuts={() => setShowShortcuts(true)}
       reviewBar={
         diffReview.mode !== "idle" ? (
-          <DiffBanner
-            changeCount={diffReview.changes.length}
-            pendingCount={diffReview.pendingCount}
-            updatedAt={diffReview.updatedAt}
-            onAcceptAll={diffReview.acceptAll}
-            onReview={diffReview.startReview}
-            onDismiss={diffReview.dismiss}
-            onRevertAll={diffReview.revertAll}
-            isReviewing={diffReview.mode === "reviewing"}
-          />
+          // While another document loads, the banner would act on the one being left after its draft was filed.
+          <div style={{ display: "contents" }} inert={tabLoader.loadingTabId !== null}>
+            <DiffBanner
+              changeCount={diffReview.changes.length}
+              pendingCount={diffReview.pendingCount}
+              updatedAt={diffReview.updatedAt}
+              onAcceptAll={diffReview.acceptAll}
+              onReview={diffReview.startReview}
+              onDismiss={diffReview.dismiss}
+              onRevertAll={diffReview.revertAll}
+              isReviewing={diffReview.mode === "reviewing"}
+            />
+          </div>
         ) : undefined
       }
       viewMenu={
@@ -2083,7 +2062,8 @@ export default function App() {
           onDirtyEdit={doc.markDirty}
           reviewMarks={diffReview.reviewContent !== null}
           isLoading={doc.isLoading}
-          locked={pendingLoadTabId !== null}
+          locked={tabLoader.loadingTabId !== null}
+          readOnly={diffReview.mode !== "idle"}
           onEditorReady={handleEditorReady}
         />
       </Suspense>
@@ -2100,7 +2080,7 @@ export default function App() {
         onLearn={() => openLearn({ kind: "context" })}
       />
 
-      {diffReview.mode === "reviewing" && (
+      {diffReview.mode === "reviewing" && tabLoader.loadingTabId === null && (
         <DiffNavChip
           currentIndex={diffReview.currentIndex}
           totalCount={diffReview.changes.length}
@@ -2109,16 +2089,18 @@ export default function App() {
         />
       )}
 
-      {diffReview.mode === "reviewing" && diffControlState && (
+      {diffReview.mode === "reviewing" && diffControlState && tabLoader.loadingTabId === null && (
         <DiffControls
           changeId={diffControlState.changeId}
           top={diffControlState.top}
           right={diffControlState.right}
           onKeep={(id) => {
+            if (tabLoader.isLoading()) return;
             diffReview.acceptChange(id);
             setDiffControlState(null);
           }}
           onRevert={(id) => {
+            if (tabLoader.isLoading()) return;
             diffReview.rejectChange(id);
             setDiffControlState(null);
           }}
