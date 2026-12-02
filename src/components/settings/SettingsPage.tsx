@@ -72,8 +72,8 @@ export function SettingsPage({
         ) : (
           // Same column and title as Writing rules, so every page reads as
           // one app: the section's own name, left-aligned.
-          <div className="max-w-[640px] px-8 pt-12 pb-16">
-            <h2 className="mb-8 font-[family-name:var(--font-serif)] text-[length:var(--text-2xl)] font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
+          <div className="mx-auto max-w-[640px] px-8 pt-12 pb-16">
+            <h2 className="mb-6 font-[family-name:var(--font-serif)] text-[length:var(--text-2xl)] leading-tight font-semibold tracking-[-0.01em] text-[var(--color-text-primary)]">
               {SECTIONS.find((s) => s.id === (activeSection === "writing" ? "reading" : activeSection))?.label}
             </h2>
 

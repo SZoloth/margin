@@ -62,7 +62,7 @@ export function SettingsNav({ activeSection, onSelect, onClose }: SettingsNavPro
             onClick={() => onSelect(section.id)}
             aria-current={current === section.id ? "true" : undefined}
             className={cn(
-              "rounded-[var(--radius-sm)] px-3 py-2 text-left text-[length:var(--text-sm)] font-medium transition-colors duration-150",
+              "rounded-[var(--radius-sm)] px-3 py-2 text-left text-[length:var(--text-ui)] font-medium transition-colors duration-150",
               current === section.id
                 ? "bg-[var(--color-surface-subtle)] text-[var(--color-text-primary)] font-semibold"
                 : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-subtle)]",

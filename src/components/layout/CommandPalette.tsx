@@ -119,7 +119,7 @@ function Keys({ keys }: { keys: readonly string[] }) {
       style={{
         flexShrink: 0,
         fontFamily: "var(--font-sans)",
-        fontSize: 12,
+        fontSize: "var(--text-sm)",
         letterSpacing: "0.04em",
         color: "var(--color-text-secondary)",
         fontVariantNumeric: "tabular-nums",
@@ -132,7 +132,7 @@ function Keys({ keys }: { keys: readonly string[] }) {
 
 const sectionLabel: React.CSSProperties = {
   padding: "10px 14px 4px",
-  fontSize: 11.5,
+  fontSize: "var(--text-sm)",
   fontWeight: 600,
   color: "var(--color-text-tertiary)",
   fontFamily: "var(--font-sans)",
@@ -181,7 +181,8 @@ function Option({ id, selected, onClick, onHover, title, note, detail, keys }: O
         justifyContent: "space-between",
         gap: 10,
         width: "100%",
-        padding: detail ? "7px 14px" : "8px 14px",
+        minHeight: 36,
+        padding: detail ? "7px 14px" : "0 14px",
         border: "none",
         background: selected ? "var(--hover-bg)" : "transparent",
         cursor: "pointer",
@@ -192,7 +193,7 @@ function Option({ id, selected, onClick, onHover, title, note, detail, keys }: O
         <span
           style={{
             ...truncate,
-            fontSize: 13,
+            fontSize: "var(--text-ui)",
             color: "var(--color-text-primary)",
             fontFamily: "var(--font-sans)",
             fontWeight: 500,
@@ -713,6 +714,7 @@ export function CommandPalette({
           id="cp-listbox"
           role="listbox"
           aria-label="Queue, actions and files"
+          className="cp-list"
           style={{ minHeight: 200, maxHeight: 420, overflowY: "auto", overscrollBehavior: "contain", paddingBottom: 4 }}
         >
           {sections.map((section) => (
@@ -722,7 +724,7 @@ export function CommandPalette({
                 <div
                   style={{
                     padding: "4px 14px 8px",
-                    fontSize: 13,
+                    fontSize: "var(--text-ui)",
                     color: "var(--color-text-tertiary)",
                     fontFamily: "var(--font-sans)",
                   }}
@@ -743,7 +745,7 @@ export function CommandPalette({
                 padding: "32px 16px",
                 textAlign: "center",
                 color: "var(--color-text-tertiary)",
-                fontSize: 13,
+                fontSize: "var(--text-ui)",
                 fontFamily: "var(--font-sans)",
               }}
             >
@@ -754,12 +756,12 @@ export function CommandPalette({
 
         <div
           style={{
-            padding: "7px 14px",
+            padding: "8px 14px",
             borderTop: "1px solid var(--color-border)",
             display: "flex",
             alignItems: "center",
             gap: 14,
-            fontSize: 11,
+            fontSize: "var(--text-sm)",
             color: "var(--color-text-tertiary)",
             fontFamily: "var(--font-sans)",
           }}

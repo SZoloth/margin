@@ -10,11 +10,11 @@ describe("SectionHeader", () => {
     expect(heading).toBeInTheDocument();
   });
 
-  it("shows title in uppercase", () => {
+  it("shows the title in sentence case, like the palette's section labels", () => {
     render(<SectionHeader title="Appearance" />);
 
     const heading = screen.getByRole("heading", { level: 3 });
-    expect(heading).toHaveClass("uppercase");
+    expect(heading).not.toHaveClass("uppercase");
     expect(heading).toHaveTextContent("Appearance");
   });
 });
