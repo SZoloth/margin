@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { cn } from "@/lib/cn";
 import { useTestRunContext } from "@/hooks/useTestRunContext";
 
-export type Section = "reading" | "writing" | "style-memory" | "dashboard" | "integrations" | "help" | "about";
+export type Section = "reading" | "writing" | "style-memory" | "dashboard" | "integrations" | "help";
 
 // "writing" folded into Reading; "dashboard" (rule tests against Claude)
 // lives under Writing rules. Both ids stay valid for old deep links.
@@ -11,7 +11,6 @@ export const SECTIONS: { id: Section; label: string }[] = [
   { id: "style-memory", label: "Writing rules" },
   { id: "integrations", label: "Integrations" },
   { id: "help", label: "Help" },
-  { id: "about", label: "About" },
 ];
 
 /** The nav item a section belongs to. */
@@ -25,9 +24,11 @@ interface SettingsNavProps {
   activeSection: Section;
   onSelect: (section: Section) => void;
   onClose: () => void;
+  /** Pinned to the bottom of the sidebar: the version and update check. */
+  footer?: React.ReactNode;
 }
 
-export function SettingsNav({ activeSection, onSelect, onClose }: SettingsNavProps) {
+export function SettingsNav({ activeSection, onSelect, onClose, footer }: SettingsNavProps) {
   const { isTestRunning } = useTestRunContext();
   const current = navIdFor(activeSection);
 
@@ -81,6 +82,7 @@ export function SettingsNav({ activeSection, onSelect, onClose }: SettingsNavPro
           </button>
         ))}
       </div>
+      {footer && <div className="mt-auto pt-6">{footer}</div>}
     </nav>
   );
 }
