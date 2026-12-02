@@ -6,6 +6,17 @@ const BASE_URL: &str = "http://127.0.0.1:8787";
 /// Shared HTTP client managed by Tauri state.
 pub struct HttpClient(pub reqwest::Client);
 
+/// Builds the shared client. Margin only uses it for loopback services, so it
+/// never goes through a system or environment proxy, which could otherwise see
+/// the MCP bearer token and exported documents.
+pub fn local_http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+        .expect("failed to build HTTP client")
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeepLocalHealth {

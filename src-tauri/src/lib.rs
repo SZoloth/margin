@@ -58,12 +58,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .manage(HttpClient(
-            reqwest::Client::builder()
-                .timeout(std::time::Duration::from_secs(10))
-                .build()
-                .expect("failed to build HTTP client"),
-        ))
+        .manage(HttpClient(commands::keep_local::local_http_client()))
         .manage(Mutex::new(watcher::FileWatcher::new()))
         .manage(PendingOpenFiles(Mutex::new(OpenFileQueue::default())))
         .manage(commands::file_access::FileGrants::default())
