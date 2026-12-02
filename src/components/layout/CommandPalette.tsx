@@ -383,7 +383,9 @@ export function CommandPalette({
   // Open and ⌘O are for opening a file: start on the first recent file (not an article), or on Browse files when there are none.
   // Derived, so a recent list that arrives after the palette opened still counts.
   const filesKey = landOn === "files" && !needle ? (recentRows.find((r) => r.doc.source === "file")?.key ?? "action:browse-files") : null;
-  const selectedIndex = Math.max(0, rows.findIndex((r) => r.key === (selectedKey ?? filesKey)));
+  // A selected row that vanished (a refreshed recent list) falls back to the landing row, not the top.
+  const wanted = selectedKey !== null && rows.some((r) => r.key === selectedKey) ? selectedKey : filesKey;
+  const selectedIndex = Math.max(0, rows.findIndex((r) => r.key === wanted));
   const selectedRow: Row | undefined = rows[selectedIndex];
 
   // FTS5 search — fires immediately on keystroke (~1-5ms local SQLite)
@@ -450,6 +452,8 @@ export function CommandPalette({
     }
     const { current: now, upNext: next } = tabsRef.current;
     const first = next[0];
+    // An Open request always starts clean, even from a palette that already had a query typed.
+    if (landOn === "files") setQuery("");
     setSelectedKey(landOn === "queue" ? (first ? `queue:${first}` : now ? `now:${now}` : null) : null);
     // Double rAF to ensure animated presence has rendered the input
     requestAnimationFrame(() => {

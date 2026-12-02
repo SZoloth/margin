@@ -2026,7 +2026,8 @@ export default function App() {
       }
       marginIndicators={
         editor && annotations.isLoaded ? (
-          <>
+          // While another document loads, the margin belongs to the one being left: it takes no clicks.
+          <div style={{ display: "contents" }} inert={tabLoader.loadingTabId !== null}>
             <MarginIndicators
               editor={editor}
               highlights={annotations.highlights}
@@ -2050,7 +2051,7 @@ export default function App() {
                 setAutoFocusNew(true);
               }}
             />
-          </>
+          </div>
         ) : undefined
       }
     >

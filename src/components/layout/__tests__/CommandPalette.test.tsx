@@ -140,6 +140,15 @@ describe("CommandPalette queue", () => {
     expect(onSelectRecentDoc).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }));
   });
 
+  it("an Open request from a palette with a query typed starts clean, on a file", () => {
+    const props = { ...baseProps(), tabs: queue, activeTabId: "a", landOn: "queue" as const, recentDocs: [recentDoc("r1", "essay-draft.md")] };
+    const { rerender } = render(<CommandPalette {...props} />);
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "notes" } });
+    rerender(<CommandPalette {...props} landOn="files" />);
+    expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
+    expect(selectedOption().textContent).toContain("essay-draft.md");
+  });
+
   it("opens on Browse files when there are no recent files", () => {
     setup({ tabs: queue, activeTabId: "a", landOn: "files" });
     expect(selectedOption().textContent).toContain("Browse files");
