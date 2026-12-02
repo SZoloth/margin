@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { isWindowChromePress } from "@/lib/window-chrome";
 import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
@@ -280,17 +281,22 @@ export function HighlightThread({
   // Close on click outside
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (popoverRef.current && !popoverRef.current.contains(e.target as Node)) {
+      const target = e.target as Element;
+      // Moving the window is not clicking away: a press on the titlebar's drag region keeps the thread,
+      // and the note being typed in it, open.
+      if (isWindowChromePress(target)) return;
+      if (popoverRef.current && !popoverRef.current.contains(target)) {
         handleClose();
       }
     };
-    // Delay listener to avoid closing immediately from the triggering click
+    // Delay listener to avoid closing immediately from the triggering click. Capture, because Tauri
+    // stops a press on a titlebar drag region before it bubbles to window.
     const timer = setTimeout(() => {
-      window.addEventListener("mousedown", handleClick);
+      window.addEventListener("mousedown", handleClick, true);
     }, 0);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("mousedown", handleClick);
+      window.removeEventListener("mousedown", handleClick, true);
     };
   }, [handleClose]);
 

@@ -90,12 +90,13 @@ export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRe
         onClose();
       }
     };
+    // Capture: Tauri stops a press on a titlebar drag region before it bubbles, and that press must still close the popover.
     const timer = setTimeout(() => {
-      window.addEventListener("mousedown", handleClick);
+      window.addEventListener("mousedown", handleClick, true);
     }, 0);
     return () => {
       clearTimeout(timer);
-      window.removeEventListener("mousedown", handleClick);
+      window.removeEventListener("mousedown", handleClick, true);
     };
   }, [isOpen, onClose, anchorRef]);
 

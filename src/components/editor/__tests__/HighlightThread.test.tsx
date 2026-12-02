@@ -57,6 +57,54 @@ describe("HighlightThread", () => {
     expect(close).toBeTruthy();
   });
 
+  it("stays open when the press lands on the titlebar's drag region, and closes on any other outside press", () => {
+    const onClose = vi.fn();
+    render(
+      <HighlightThread
+        highlight={mockHighlight}
+        notes={mockNotes}
+        onAddNote={vi.fn()}
+        onUpdateNote={vi.fn()}
+        onDeleteNote={vi.fn()}
+        onDeleteHighlight={vi.fn()}
+        onClose={onClose}
+        anchorRect={new DOMRect(100, 100, 200, 20)}
+        isVisible={true}
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const titlebar = document.createElement("div");
+    titlebar.className = "titlebar";
+    titlebar.setAttribute("data-tauri-drag-region", "");
+    titlebar.innerHTML = '<span class="empty" data-tauri-drag-region></span><button type="button"><svg class="icon"></svg></button>';
+    document.body.append(titlebar);
+    fireEvent.mouseDown(titlebar.querySelector(".empty")!);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(titlebar.querySelector(".empty")!, { button: 2 });
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    // A control in the titlebar (here, the icon inside a button) is a click away like any other.
+    fireEvent.mouseDown(titlebar.querySelector(".icon")!);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    onClose.mockClear();
+    titlebar.remove();
+    fireEvent.mouseDown(document.body);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("save button has note-action-btn--primary class", () => {
     render(
       <HighlightThread

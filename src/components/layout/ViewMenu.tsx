@@ -55,10 +55,11 @@ export function ViewMenu({ settings, setSetting, marginMode, onMarginModeChange,
       e.preventDefault();
       close(true);
     };
-    window.addEventListener("mousedown", onPointerDown);
+    // Capture: Tauri stops a press on a titlebar drag region before it bubbles, and that press must still close the menu.
+    window.addEventListener("mousedown", onPointerDown, true);
     window.addEventListener("keydown", onEscape);
     return () => {
-      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("mousedown", onPointerDown, true);
       window.removeEventListener("keydown", onEscape);
     };
   }, [open, close]);

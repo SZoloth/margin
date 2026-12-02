@@ -94,4 +94,19 @@ describe("ViewMenu", () => {
     const dialog = await screen.findByRole("dialog", { name: "Reading settings" });
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
+
+  it("closes when the titlebar's drag region swallows the press", () => {
+    setup();
+    openMenu();
+    const region = document.createElement("div");
+    region.setAttribute("data-tauri-drag-region", "");
+    document.body.append(region);
+    // Tauri's drag script stops the press at the document, before it bubbles to window.
+    const stop = (e: Event) => { if ((e.target as Element).hasAttribute?.("data-tauri-drag-region")) e.stopPropagation(); };
+    document.addEventListener("mousedown", stop);
+    fireEvent.mouseDown(region);
+    document.removeEventListener("mousedown", stop);
+    region.remove();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
 });

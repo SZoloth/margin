@@ -49,17 +49,18 @@ export function DiffBanner({
       : "No changes to review");
 
   return (
-    <div className="diff-banner">
-      <div className="diff-banner__accent" aria-hidden="true" />
-      <span className="diff-banner__count">
+    // It sits in the titlebar: its text is window chrome, so dragging or double-clicking it acts on the window. Buttons stay buttons.
+    <div className="diff-banner" data-tauri-drag-region>
+      <div className="diff-banner__accent" aria-hidden="true" data-tauri-drag-region />
+      <span className="diff-banner__count" data-tauri-drag-region>
         {label}
       </span>
       {updatedAt && (
-        <span className="diff-banner__time">
+        <span className="diff-banner__time" data-tauri-drag-region>
           Updated {relativeTime(updatedAt)}
         </span>
       )}
-      <div className="diff-banner__actions">
+      <div className="diff-banner__actions" data-tauri-drag-region>
         <button
           type="button"
           className="diff-banner__btn diff-banner__btn--accent"
