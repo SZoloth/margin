@@ -29,7 +29,7 @@ dirs = "6"
 reqwest = { version = "0.13", features = ["json", "rustls"], default-features = false }
 notify = { version = "7", features = ["macos_fsevent"] }
 tauri-plugin-clipboard-manager = "2.3.2"
-tauri-plugin-updater = "2"
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "zip"] }
 tauri-plugin-process = "2"
 shlex = "2.0.1"
 
