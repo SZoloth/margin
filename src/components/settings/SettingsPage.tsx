@@ -6,7 +6,7 @@ import { ReadingSection } from "./ReadingSection";
 import { WritingSection } from "./WritingSection";
 import { StyleMemorySection } from "./StyleMemorySection";
 import { IntegrationsSection } from "./IntegrationsSection";
-import { AboutSection } from "./AboutSection";
+import { AppVersion } from "./AppVersion";
 import { HelpSection } from "./HelpSection";
 import { DashboardSection } from "@/components/dashboard/DashboardSection";
 
@@ -41,6 +41,7 @@ export function SettingsPage({
         activeSection={activeSection}
         onSelect={setActiveSection}
         onClose={onClose}
+        footer={<AppVersion updater={updater} />}
       />
 
       <div className="flex-1 overflow-y-auto">
@@ -85,7 +86,6 @@ export function SettingsPage({
             )}
             {activeSection === "integrations" && <IntegrationsSection />}
             {activeSection === "help" && <HelpSection />}
-            {activeSection === "about" && <AboutSection updater={updater} />}
           </div>
         )}
       </div>

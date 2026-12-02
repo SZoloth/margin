@@ -22,7 +22,13 @@ describe("SettingsNav", () => {
     renderWithProvider(<SettingsNav {...defaultProps} />);
 
     const labels = screen.getAllByRole("button").map((b) => b.textContent);
-    expect(labels).toEqual(["←Settings", "Reading", "Writing rules", "Integrations", "Help", "About"]);
+    expect(labels).toEqual(["←Settings", "Reading", "Writing rules", "Integrations", "Help"]);
+  });
+
+  it("puts its footer (the version and update check) at the bottom of the sidebar, not in a page", () => {
+    renderWithProvider(<SettingsNav {...defaultProps} footer={<p>Margin 1.22.1</p>} />);
+    expect(screen.queryByText("About")).toBeNull();
+    expect(screen.getByRole("navigation")).toContainElement(screen.getByText("Margin 1.22.1"));
   });
 
   it("keeps Writing rules current while its rule tests are open", () => {
