@@ -57,6 +57,40 @@ describe("HighlightThread", () => {
     expect(close).toBeTruthy();
   });
 
+  it("stays open when the press lands on the titlebar's drag region, and closes on any other outside press", () => {
+    const onClose = vi.fn();
+    render(
+      <HighlightThread
+        highlight={mockHighlight}
+        notes={mockNotes}
+        onAddNote={vi.fn()}
+        onUpdateNote={vi.fn()}
+        onDeleteNote={vi.fn()}
+        onDeleteHighlight={vi.fn()}
+        onClose={onClose}
+        anchorRect={new DOMRect(100, 100, 200, 20)}
+        isVisible={true}
+      />,
+    );
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const titlebar = document.createElement("div");
+    titlebar.setAttribute("data-tauri-drag-region", "");
+    document.body.append(titlebar);
+    fireEvent.mouseDown(titlebar);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    titlebar.remove();
+    fireEvent.mouseDown(document.body);
+    act(() => {
+      vi.advanceTimersByTime(500);
+    });
+    expect(onClose).toHaveBeenCalled();
+  });
+
   it("save button has note-action-btn--primary class", () => {
     render(
       <HighlightThread
