@@ -4,6 +4,7 @@ import type { Tab, TabId } from "@/types/tab";
 import { startWindowDrag } from "@/lib/tauri-commands";
 import { tooltip } from "@/lib/commands";
 import { readableTitle } from "@/lib/readable-title";
+import { isWindowChromePress } from "@/lib/window-chrome";
 
 interface TitlebarProps {
   tabs: Tab[];
@@ -30,8 +31,7 @@ export function Titlebar({ tabs, activeTabId, paletteOpen, titleRef, onOpenQueue
       // are handled by Tauri itself (drag, and double-click to zoom); this covers the unmarked rest.
       onMouseDown={(e) => {
         const target = e.target as HTMLElement;
-        const onControl = target.closest("button, input, a, [role='menu'], [role='dialog'], [role='menuitem']");
-        if (e.button === 0 && !onControl && !target.hasAttribute("data-tauri-drag-region")) startWindowDrag();
+        if (e.button === 0 && isWindowChromePress(target) && !target.hasAttribute("data-tauri-drag-region")) startWindowDrag();
       }}
     >
       <div className="titlebar-side titlebar-side--start" data-tauri-drag-region />

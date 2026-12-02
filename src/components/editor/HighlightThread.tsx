@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { isWindowChromePress } from "@/lib/window-chrome";
 import { createPortal } from "react-dom";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Cancel01Icon, Delete02Icon } from "@hugeicons/core-free-icons";
@@ -283,7 +284,7 @@ export function HighlightThread({
       const target = e.target as Element;
       // Moving the window is not clicking away: a press on the titlebar's drag region keeps the thread,
       // and the note being typed in it, open.
-      if (target.closest?.("[data-tauri-drag-region]")) return;
+      if (isWindowChromePress(target)) return;
       if (popoverRef.current && !popoverRef.current.contains(target)) {
         handleClose();
       }
