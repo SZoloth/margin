@@ -222,6 +222,9 @@
   right: 2px;
   width: 14px;
   z-index: 40;
+  /* The rail lies over the scrollbar and, in narrow layouts, the margin dots. Only its ticks take
+     clicks; a press between ticks reaches whatever is underneath. */
+  pointer-events: none;
 }
 
 .minimap-thumb {
@@ -243,6 +246,7 @@
   border-radius: 1.5px;
   opacity: 0.75;
   cursor: pointer;
+  pointer-events: auto;
   transform: translateY(-50%);
   animation: mi-fade-in 260ms var(--ease-entrance) both;
   transition: opacity var(--duration-fast) var(--ease-micro),

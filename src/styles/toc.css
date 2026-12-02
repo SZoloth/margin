@@ -47,13 +47,18 @@
   padding-left: 0.75rem;
 }
 
+.toc li[data-level="2"] .toc-label,
+.toc li[data-level="3"] .toc-label {
+  font-size: var(--text-ui);
+}
+
 .toc button {
   all: unset;
   display: flex;
   align-items: center;
   width: 100%;
   cursor: pointer;
-  padding: 3px 0;
+  padding: 4px 0;
   box-sizing: border-box;
   color: var(--color-text-secondary);
   transition: color var(--duration-fast) var(--ease-micro);
@@ -75,8 +80,9 @@
 }
 
 /* Full mode — text labels (≥1200px, default) */
+/* 14px for sections and 13px for their subsections, so the outline reads beside 18px body text. */
 .toc-label {
-  font-size: 0.75rem;
+  font-size: var(--text-base);
   line-height: 1.4;
   max-width: 240px;
   overflow: hidden;

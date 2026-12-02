@@ -46,8 +46,9 @@ interface AppShellProps {
   reviewBar?: React.ReactNode;
 }
 
-// Titlebar height; --titlebar-height in titlebar.css is the same number.
-export const TITLEBAR_HEIGHT = 38;
+// Titlebar height; --titlebar-height in titlebar.css is the same number, and the traffic lights'
+// trafficLightPosition.y in tauri.conf.json centers them in it.
+export const TITLEBAR_HEIGHT = 46;
 
 export function AppShell({
   children,

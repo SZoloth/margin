@@ -78,4 +78,11 @@ describe("SettingsNav", () => {
     await user.keyboard("{Escape}");
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps a draggable strip above the back link for the window's traffic lights", () => {
+    renderWithProvider(<SettingsNav {...defaultProps} />);
+    const strip = screen.getByTestId("settings-drag-strip");
+    expect(strip).toHaveAttribute("data-tauri-drag-region");
+    expect(strip.compareDocumentPosition(screen.getByRole("button", { name: "Back to app" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

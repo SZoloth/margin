@@ -185,18 +185,23 @@ body {
   from { width: 0%; }
 }
 
-/* The palette list keeps its own thin scrollbar. macOS's scrollbar used to sit on top of the
-   shortcut column and clip "⌘1". A styled WebKit scrollbar takes its own width instead, and
-   only while the list scrolls. */
-.cp-list::-webkit-scrollbar {
+/* One quiet scrollbar everywhere: a thin rounded thumb and no track, like macOS's overlay bars.
+   With "Show scroll bars: Always", WebKit otherwise draws a wide light track that looks foreign
+   on the page and sits on top of the palette's shortcut column. */
+::-webkit-scrollbar {
   width: 10px;
+  height: 10px;
 }
-.cp-list::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   border: 3px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
   background-color: var(--color-text-tertiary);
 }
-.cp-list::-webkit-scrollbar-track {
+::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-text-secondary);
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }

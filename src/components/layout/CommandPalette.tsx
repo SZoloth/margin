@@ -714,7 +714,6 @@ export function CommandPalette({
           id="cp-listbox"
           role="listbox"
           aria-label="Queue, actions and files"
-          className="cp-list"
           style={{ minHeight: 200, maxHeight: 420, overflowY: "auto", overscrollBehavior: "contain", paddingBottom: 4 }}
         >
           {sections.map((section) => (
