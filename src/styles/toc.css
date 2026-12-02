@@ -18,10 +18,8 @@
 /* TOC nav */
 .toc {
   position: sticky;
-  /* Clear the 70px chrome bar so a revealed tab row never covers the
-     first entries. */
-  top: 88px;
-  max-height: calc(100vh - 88px - 3rem);
+  top: 24px;
+  max-height: calc(100vh - var(--titlebar-height) - 24px - 3rem);
   overflow-y: auto;
   scrollbar-width: none;
   margin-left: auto;
@@ -173,8 +171,8 @@
   }
 
   .toc {
-    top: 88px;
-    max-height: calc(100vh - 88px - 2.5rem);
+    top: 24px;
+    max-height: calc(100vh - var(--titlebar-height) - 24px - 2.5rem);
   }
 }
 

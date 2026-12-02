@@ -48,6 +48,8 @@ interface ReaderProps {
   content: string;
   onUpdate: (content: string) => void;
   isLoading: boolean;
+  /** Not editable: another document is on its way in. */
+  locked?: boolean;
   onEditorReady?: (editor: Editor) => void;
   /** Called synchronously on every edit, before the debounced serialization. */
   onDirtyEdit?: () => void;
@@ -67,7 +69,7 @@ function changesOnlyAnnotations(tr: Transaction): boolean {
   );
 }
 
-export function Reader({ content, onUpdate, isLoading, onEditorReady, onDirtyEdit, reviewMarks = false }: ReaderProps) {
+export function Reader({ content, onUpdate, isLoading, locked = false, onEditorReady, onDirtyEdit, reviewMarks = false }: ReaderProps) {
   const isExternalUpdate = useRef(false);
   const lastEmittedMarkdownRef = useRef<string | null>(null);
   const emitTimerRef = useRef<number | null>(null);
@@ -164,8 +166,10 @@ export function Reader({ content, onUpdate, isLoading, onEditorReady, onDirtyEdi
 
   return (
     <div
+      inert={locked}
+      aria-busy={locked || undefined}
       style={{
-        opacity: isLoading ? 0.5 : 1,
+        opacity: isLoading || locked ? 0.5 : 1,
         transition: isLoading ? "none" : "opacity 200ms var(--ease-entrance)",
       }}
     >

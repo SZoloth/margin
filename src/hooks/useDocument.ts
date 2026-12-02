@@ -35,6 +35,8 @@ export interface UseDocumentReturn {
   isLoading: boolean;
   openFile: () => Promise<void>;
   openFilePath: (path: string) => Promise<void>;
+  /** Read a file and record it as a document without opening it. Rejects when the file cannot be read. */
+  loadFileDocument: (path: string) => Promise<{ doc: Document; content: string }>;
   openRecentDocument: (doc: Document) => Promise<void>;
   openKeepLocalArticle: (doc: Document, markdown: string) => Promise<void>;
   /** Resolves false when the write failed; the document stays dirty. */
@@ -208,30 +210,33 @@ export function useDocument(): UseDocumentReturn {
     }
   }, [currentDoc, refreshRecentDocs]);
 
+  /** Read a file and record it as a document, without opening it. */
+  const loadFileDocument = useCallback(async (path: string): Promise<{ doc: Document; content: string }> => {
+    const fileContent = await readFile(path);
+    const now = Date.now();
+    const existing = currentDoc?.file_path === path
+      ? currentDoc
+      : fileDocMapRef.current.get(path);
+
+    const doc: Document = {
+      id: existing?.id ?? crypto.randomUUID(),
+      source: "file",
+      file_path: path,
+      keep_local_id: null,
+      title: basename(path),
+      author: null,
+      url: null,
+      word_count: countWords(fileContent),
+      last_opened_at: existing?.last_opened_at ?? now,
+      created_at: existing?.created_at ?? now,
+    };
+    return { doc: await upsertDocument(doc), content: fileContent };
+  }, [currentDoc]);
+
   const openFilePath = useCallback(async (path: string) => {
     try {
       setIsLoading(true);
-      const fileContent = await readFile(path);
-      const title = basename(path);
-      const now = Date.now();
-      const existing = currentDoc?.file_path === path
-        ? currentDoc
-        : fileDocMapRef.current.get(path);
-
-      const doc: Document = {
-        id: existing?.id ?? crypto.randomUUID(),
-        source: "file",
-        file_path: path,
-        keep_local_id: null,
-        title,
-        author: null,
-        url: null,
-        word_count: countWords(fileContent),
-        last_opened_at: existing?.last_opened_at ?? now,
-        created_at: existing?.created_at ?? now,
-      };
-
-      const saved = await upsertDocument(doc);
+      const { doc: saved, content: fileContent } = await loadFileDocument(path);
 
       setFilePath(path);
       setContentState(fileContent);
@@ -243,7 +248,7 @@ export function useDocument(): UseDocumentReturn {
     } finally {
       setIsLoading(false);
     }
-  }, [currentDoc, refreshRecentDocs]);
+  }, [loadFileDocument, refreshRecentDocs]);
 
   const openRecentDocument = useCallback(async (recentDoc: Document) => {
     // Skip if already viewing this document
@@ -407,6 +412,7 @@ export function useDocument(): UseDocumentReturn {
     isLoading,
     openFile,
     openFilePath,
+    loadFileDocument,
     openRecentDocument,
     openKeepLocalArticle,
     saveCurrentFile,

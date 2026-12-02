@@ -4,6 +4,7 @@ import type { Editor } from "@tiptap/core";
 
 import { allowedMarkRanges, rangeFullyMarked } from "@/lib/highlight-ranges";
 import { canNeverWrite as phraseFitsRule } from "@/lib/sample-document";
+import { tooltip } from "@/lib/commands";
 
 interface SelectionToolbarProps {
   editor: Editor | null;
@@ -232,11 +233,11 @@ export function SelectionToolbar({
     >
       {shown.mode === "new" && (
         <>
-          <button type="button" className="selection-toolbar-btn" onClick={run(onHighlight)} title="Highlight (⌘⇧H)">
+          <button type="button" className="selection-toolbar-btn" onClick={run(onHighlight)} title={tooltip("highlight", "Highlight")}>
             <span className="selection-toolbar-dot" aria-hidden="true" />
             Highlight
           </button>
-          <button type="button" className="selection-toolbar-btn" onClick={run(onNote)} title="Note (⌘⌥M)">
+          <button type="button" className="selection-toolbar-btn" onClick={run(onNote)} title={tooltip("note", "Note")}>
             Note
           </button>
           {showNever && (
@@ -253,16 +254,16 @@ export function SelectionToolbar({
       )}
       {shown.mode === "existing" && (
         <>
-          <button type="button" className="selection-toolbar-btn" onClick={run(onOpenHighlight)} title="Note (⌘⌥M)">
+          <button type="button" className="selection-toolbar-btn" onClick={run(onOpenHighlight)} title={tooltip("note", "Note")}>
             Note
           </button>
-          <button type="button" className="selection-toolbar-btn" onClick={run(onRemoveHighlight)} title="Remove highlight (⌘⇧H)">
+          <button type="button" className="selection-toolbar-btn" onClick={run(onRemoveHighlight)} title={tooltip("highlight", "Remove highlight")}>
             Remove highlight
           </button>
         </>
       )}
       {onLearn && (
-        <button type="button" className="selection-toolbar-btn" onClick={run(onLearn)} title="Learn (⌘⇧L)">
+        <button type="button" className="selection-toolbar-btn" onClick={run(onLearn)} title={tooltip("learn", "Learn")}>
           Learn
         </button>
       )}

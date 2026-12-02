@@ -83,11 +83,11 @@ class HookFirstSequencer extends BaseSequencer {
         // diff-engine.test: @vitest-environment node, pure computation — afterEach hook
         // times out for the same resource-depletion reason when it runs in small bucket
         // after all heavy early tests.
-        // TabBar.test and ReadingSection.test: lightweight, no TipTap — same afterEach
+        // Titlebar.test and ReadingSection.test: lightweight, no TipTap — same afterEach
         // timeout pattern. Run before heavy early tests so they get a fresh worker.
         rel.includes("browser-stubs.test") ||
         rel.includes("diff-engine.test") ||
-        rel.includes("TabBar.test") ||
+        rel.includes("Titlebar.test") ||
         rel.includes("ReadingSection.test") ||
         // LearnMode.test renders no TipTap. Its window key listener and
         // localStorage round-trip get flaky after the heavy editor tests.
@@ -111,9 +111,9 @@ class HookFirstSequencer extends BaseSequencer {
         rel.includes("ToggleSwitch.test") ||
         rel.includes("ExportAnnotationsPopover.test") ||
         rel.includes("export-annotations-footer.test") ||
-        // TabBar.test and ReadingSection.test hang when run after heavier tests
+        // Titlebar.test and ReadingSection.test hang when run after heavier tests
         // deplete VM worker resources — same pattern as FloatingToolbar/ToggleSwitch.
-        rel.includes("TabBar.test") ||
+        rel.includes("Titlebar.test") ||
         rel.includes("ReadingSection.test") ||
         // front-matter.test renders Reader multiple times (beforeAll + 5 tests) and
         // times out when run after memory is depleted by heavy tests.

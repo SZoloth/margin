@@ -1,0 +1,307 @@
+/* The one row above the reader: traffic lights, the document's title, and the controls. */
+:root {
+  --titlebar-height: 38px;
+}
+
+.titlebar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--titlebar-height);
+  padding: 0 8px;
+  gap: 6px;
+  background-color: var(--color-sidebar);
+  border-bottom: 0.5px solid var(--color-border);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--color-text-secondary);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.titlebar-side {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.titlebar-side--start {
+  flex: 1 1 0;
+  /* The left inset keeps clear of the macOS traffic lights. */
+  min-width: 72px;
+}
+
+.titlebar-side--end {
+  flex: 1 1 0;
+  justify-content: flex-end;
+  /* The review bar never shrinks; the title gives way first. */
+  min-width: min-content;
+}
+
+.titlebar-center {
+  display: flex;
+  justify-content: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 520px;
+}
+
+.titlebar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.titlebar-btn--icon {
+  justify-content: center;
+  width: 26px;
+  padding: 0;
+}
+
+.titlebar-btn:hover,
+.titlebar-btn[aria-expanded="true"] {
+  background-color: var(--hover-bg);
+}
+
+.titlebar-btn:focus-visible,
+.queue-title:focus-visible {
+  outline: 2px solid var(--color-text-secondary);
+  outline-offset: -2px;
+}
+
+.queue-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  cursor: pointer;
+}
+
+.queue-title:hover,
+.queue-title[aria-expanded="true"] {
+  background-color: var(--hover-bg);
+}
+
+.queue-title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.queue-title-dirty {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-text-secondary);
+}
+
+.queue-title-count {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border-radius: 9px;
+  background-color: var(--active-bg);
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text-tertiary);
+  white-space: nowrap;
+}
+
+.queue-title-chevron {
+  flex-shrink: 0;
+  color: var(--color-text-tertiary);
+}
+
+.titlebar-static-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.titlebar .diff-banner__time {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .titlebar .diff-banner__time {
+    display: inline;
+  }
+}
+
+/* Popovers hang off the titlebar: a hairline and a soft shadow, no motion. */
+.titlebar-popover {
+  position: fixed;
+  z-index: 600;
+  box-sizing: border-box;
+  padding: 5px;
+  border-radius: 10px;
+  background-color: var(--color-page);
+  box-shadow: 0 0 0 0.5px var(--color-border), var(--shadow-xl);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  color: var(--color-text-primary);
+}
+
+.titlebar-popover kbd {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: var(--color-text-tertiary);
+}
+
+.popover-label {
+  padding: 8px 9px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-text-tertiary);
+}
+
+.popover-sep {
+  height: 0.5px;
+  margin: 4px 6px;
+  background-color: var(--color-border);
+}
+
+.popover-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popover-item:hover,
+.popover-item[data-selected="true"],
+.popover-item:focus-visible {
+  background-color: var(--active-bg);
+  outline: none;
+}
+
+.popover-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none;
+}
+
+.popover-item-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.popover-item-note {
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+}
+
+/* Queue */
+.queue-popover {
+  width: 460px;
+  max-width: calc(100vw - 16px);
+}
+
+.queue-filter {
+  box-sizing: border-box;
+  width: 100%;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--color-text-primary);
+}
+
+.queue-filter::placeholder {
+  color: var(--color-text-tertiary);
+}
+
+.queue-filter:focus {
+  outline: none;
+}
+
+.queue-list {
+  max-height: min(360px, calc(100vh - 180px));
+  overflow-y: auto;
+}
+
+.queue-empty {
+  padding: 6px 9px 10px;
+  font-size: 12.5px;
+  color: var(--color-text-tertiary);
+}
+
+.queue-hint {
+  min-width: 22px;
+  text-align: right;
+}
+
+.queue-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  padding: 5px 9px 4px;
+  font-size: 11.5px;
+  color: var(--color-text-tertiary);
+}
+
+.queue-footer kbd {
+  margin-right: 3px;
+  color: var(--color-text-secondary);
+}
+
+/* View menu */
+.view-popover {
+  min-width: 248px;
+}
+
+.view-popover .margin-mode {
+  display: flex;
+  width: auto;
+  height: 28px;
+  margin: 2px 6px 6px;
+  border: 0;
+  border-radius: 7px;
+  background-color: var(--hover-bg);
+}
+
+.view-popover .margin-mode-option {
+  flex: 1;
+  height: 24px;
+  padding: 0;
+  font-size: 12px;
+}
+
+.view-popover .margin-mode-option[aria-checked="true"] {
+  background-color: var(--color-page);
+  box-shadow: 0 0 0 0.5px var(--color-border), var(--shadow-sm);
+}

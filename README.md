@@ -116,7 +116,7 @@ Produces a `.app` bundle and `.dmg` installer in `src-tauri/target/release/bundl
 src/                        React 19 + TypeScript frontend
   components/
     editor/                 TipTap reader + custom extensions (highlight, margin-note, diff-mark)
-    layout/                 AppShell, Sidebar, TabBar, SettingsModal
+    layout/                 AppShell, Titlebar, ViewMenu, CommandPalette (queue + commands), SettingsModal
     style-memory/           StyleMemoryView, CorrectionsTab, RulesTab
   hooks/                    All state lives in custom hooks — no centralized store
     useAnnotations          Highlight + margin note CRUD

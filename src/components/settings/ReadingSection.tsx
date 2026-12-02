@@ -17,7 +17,7 @@ const THEME_OPTIONS = [
   { value: "system" as const, label: "System" },
 ];
 
-// Exported for reuse by the in-reader Aa controls (ReaderControls) — one
+// Exported for reuse by the in-reader text settings (ReaderSettings) — one
 // vocabulary for both surfaces.
 export const FONT_SIZE_OPTIONS = [
   { value: "small" as const, label: "Small" },

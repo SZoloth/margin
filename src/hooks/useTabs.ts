@@ -4,6 +4,7 @@ import type { Document } from "@/types/document";
 import type { Highlight, MarginNote } from "@/types/annotations";
 import { getOpenTabs, saveOpenTabs, getRecentDocuments, readFile } from "@/lib/tauri-commands";
 import { stat } from "@tauri-apps/plugin-fs";
+import { nextAfterDone, tabForShortcut } from "@/lib/queue";
 
 export interface SnapshotData {
   document: Document | null;
@@ -22,6 +23,11 @@ export interface UseTabsReturn {
   pendingCloseTabId: string | null;
   openTab: (doc: Document, content: string, filePath: string | null) => void;
   openInActiveTab: (doc: Document, content: string, filePath: string | null) => void;
+  /**
+   * Line a document up last in Up next without opening it. Its text is not cached
+   * (`unloaded`), so it is read from disk when it comes up. A document already open stays where it is.
+   */
+  addToQueue: (doc: Document) => void;
   switchTab: (id: string) => void;
   closeTab: (id: string) => void;
   forceCloseTab: (id: string) => void;
@@ -41,9 +47,11 @@ export interface UseTabsOptions {
   onFileMissing?: (names: string[]) => void;
   /** Fired when a close leaves zero tabs — the app should clear the editor surface. */
   onLastTabClosed?: () => void;
+  /** Fired when the current document is closed. `next` is what opens in its place, null when the queue is empty. */
+  onCurrentDone?: (next: Tab | null) => void;
 }
 
-export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsOptions): UseTabsReturn {
+export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed, onCurrentDone }: UseTabsOptions): UseTabsReturn {
   const [tabs, setTabs] = useState<Tab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [isReady, setIsReady] = useState(false);
@@ -53,8 +61,12 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
   snapshotFnRef.current = snapshotFn;
   const activeTabIdRef = useRef(activeTabId);
   activeTabIdRef.current = activeTabId;
+  const tabsRef = useRef(tabs);
+  tabsRef.current = tabs;
   const onLastTabClosedRef = useRef(onLastTabClosed);
   onLastTabClosedRef.current = onLastTabClosed;
+  const onCurrentDoneRef = useRef(onCurrentDone);
+  onCurrentDoneRef.current = onCurrentDone;
 
   // Persist tabs to SQLite (debounced)
   const persistTabs = useCallback((currentTabs: Tab[], currentActiveId: string | null) => {
@@ -122,6 +134,8 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
             id: pt.id,
             documentId: pt.document_id,
             title: doc.title ?? "Untitled",
+            source: doc.source,
+            filePath: doc.file_path ?? null,
             isDirty: false,
             order: pt.tab_order,
           };
@@ -186,6 +200,10 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
     const currentId = activeTabIdRef.current;
     if (!currentId) return;
     const data = snapshotFnRef.current();
+    // A tab that has not loaded yet still shows the previous document. Never file that under it.
+    const owner = tabsRef.current.find((t) => t.id === currentId);
+    const waiting = tabCaches.current.get(currentId)?.unloaded === true;
+    if (data.document ? owner?.documentId && data.document.id !== owner.documentId : waiting) return;
     tabCaches.current.set(currentId, {
       document: data.document,
       content: data.content,
@@ -248,6 +266,8 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
         id: crypto.randomUUID(),
         documentId: doc.id,
         title: doc.title ?? "Untitled",
+        source: doc.source,
+        filePath: doc.file_path ?? null,
         isDirty: false,
         order: prev.length,
       };
@@ -315,7 +335,7 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
             scrollPosition: 0,
           });
           const next = prev.map((t) => t.id === currentActiveId
-            ? { ...t, documentId: doc.id, title: doc.title ?? "Untitled", isDirty: false }
+            ? { ...t, documentId: doc.id, title: doc.title ?? "Untitled", source: doc.source, filePath: doc.file_path ?? null, isDirty: false }
             : t);
           persistTabs(next, currentActiveId);
           return next;
@@ -327,6 +347,8 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
         id: crypto.randomUUID(),
         documentId: doc.id,
         title: doc.title ?? "Untitled",
+        source: doc.source,
+        filePath: doc.file_path ?? null,
         isDirty: false,
         order: prev.length,
       };
@@ -347,6 +369,39 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
     });
   }, [persistTabs]);
 
+  const addToQueue = useCallback((doc: Document) => {
+    setTabs((prev) => {
+      if (prev.some((t) => t.documentId === doc.id)) return prev;
+      const newTab: Tab = {
+        id: crypto.randomUUID(),
+        documentId: doc.id,
+        title: doc.title ?? "Untitled",
+        source: doc.source,
+        filePath: doc.file_path ?? null,
+        isDirty: false,
+        order: 0,
+      };
+      tabCaches.current.set(newTab.id, {
+        document: doc,
+        content: "",
+        filePath: doc.file_path,
+        isDirty: false,
+        highlights: [],
+        marginNotes: [],
+        annotationsLoaded: false,
+        scrollPosition: 0,
+        unloaded: true,
+      });
+      // Last in Up next is just before the current document in the stored order.
+      const at = prev.findIndex((t) => t.id === activeTabIdRef.current);
+      const next = [...prev];
+      next.splice(at === -1 ? next.length : at, 0, newTab);
+      const ordered = next.map((t, i) => ({ ...t, order: i }));
+      persistTabs(ordered, activeTabIdRef.current);
+      return ordered;
+    });
+  }, [persistTabs]);
+
   const switchTab = useCallback((id: string) => {
     if (id === activeTabIdRef.current) return;
     snapshotActive();
@@ -359,15 +414,14 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
     setPendingCloseTabId(null);
     tabCaches.current.delete(id);
     setTabs((prev) => {
-      const idx = prev.findIndex((t) => t.id === id);
       const next = prev.filter((t) => t.id !== id).map((t, i) => ({ ...t, order: i }));
 
       if (id === activeTabId) {
-        const newActive = next.length > 0
-          ? next[Math.min(idx, next.length - 1)]
-          : null;
-        setActiveTabId(newActive?.id ?? null);
-        persistTabs(next, newActive?.id ?? null);
+        // Done means the next document in the queue, wrapping round.
+        const nextId = nextAfterDone(prev, id);
+        setActiveTabId(nextId);
+        persistTabs(next, nextId);
+        onCurrentDoneRef.current?.(next.find((t) => t.id === nextId) ?? null);
       } else {
         persistTabs(next, activeTabId);
       }
@@ -434,7 +488,7 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
         window.dispatchEvent(new CustomEvent("margin:open-command-palette"));
       }
 
-      // Cmd+W — close active tab
+      // Cmd+W: this document is done, the next one in the queue opens
       if (isMod && e.key === "w" && !e.shiftKey) {
         e.preventDefault();
         if (activeTabId) {
@@ -442,17 +496,14 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
         }
       }
 
-      // Cmd+1-9 — jump to tab by index
+      // Cmd+1-9: 1 is the current document, 2 the first in Up next
       if (isMod && !e.shiftKey && e.key >= "1" && e.key <= "9") {
         e.preventDefault();
-        const idx = parseInt(e.key, 10) - 1;
-        const target = tabs[idx];
-        if (target) {
-          switchTab(target.id);
-        }
+        const target = tabForShortcut(tabs, activeTabId, parseInt(e.key, 10));
+        if (target) switchTab(target);
       }
 
-      // Ctrl+Tab / Ctrl+Shift+Tab — cycle tabs
+      // Ctrl+Tab / Ctrl+Shift+Tab walk the queue order
       if (e.ctrlKey && e.key === "Tab") {
         e.preventDefault();
         if (tabs.length <= 1 || !activeTabId) return;
@@ -474,6 +525,7 @@ export function useTabs({ snapshotFn, onFileMissing, onLastTabClosed }: UseTabsO
     pendingCloseTabId,
     openTab,
     openInActiveTab,
+    addToQueue,
     switchTab,
     closeTab,
     forceCloseTab,

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Settings } from "@/hooks/useSettings";
 import { useAnimatedPresence } from "@/hooks/useAnimatedPresence";
@@ -11,9 +11,13 @@ import {
   READER_WIDTH_OPTIONS,
 } from "@/components/settings/ReadingSection";
 
-interface ReaderControlsProps {
+interface ReaderSettingsProps {
   settings: Settings;
   setSetting: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  isOpen: boolean;
+  onClose: () => void;
+  /** The control the popover hangs from; clicking it is not an outside click. */
+  anchorRef: React.RefObject<HTMLElement | null>;
 }
 
 const rowLabel: React.CSSProperties = {
@@ -38,13 +42,12 @@ const RECOMMENDED: Pick<
 };
 
 /**
- * In-reader typography controls ("Aa"). Mirrors the Reading settings section
- * through the same persisted settings keys — one source of truth, two surfaces.
+ * In-reader typography controls (the View menu's "Text size and font…").
+ * Mirrors the Reading settings section through the same persisted settings
+ * keys: one source of truth, two surfaces.
  */
-export function ReaderControls({ settings, setSetting }: ReaderControlsProps) {
-  const [isOpen, setIsOpen] = useState(false);
+export function ReaderSettings({ settings, setSetting, isOpen, onClose, anchorRef }: ReaderSettingsProps) {
   const { isMounted, isVisible } = useAnimatedPresence(isOpen, 150);
-  const buttonRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
 
@@ -54,39 +57,37 @@ export function ReaderControls({ settings, setSetting }: ReaderControlsProps) {
     settings.lineSpacing === RECOMMENDED.lineSpacing &&
     settings.readerWidth === RECOMMENDED.readerWidth;
 
-  const open = () => {
-    const rect = buttonRef.current?.getBoundingClientRect();
-    if (rect) {
-      setAnchor({ top: rect.bottom + 8, right: window.innerWidth - rect.right });
-    }
-    setIsOpen(true);
-  };
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const rect = anchorRef.current?.getBoundingClientRect();
+    if (rect) setAnchor({ top: rect.bottom + 6, right: window.innerWidth - rect.right });
+  }, [isOpen, anchorRef]);
 
-  // Escape to close
+  useEffect(() => {
+    if (isOpen && isMounted && anchor) {
+      popoverRef.current?.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]')?.focus();
+    }
+  }, [isOpen, isMounted, anchor]);
+
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
-        setIsOpen(false);
-        buttonRef.current?.focus();
+        onClose();
+        anchorRef.current?.focus();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, onClose, anchorRef]);
 
-  // Close on click outside
   useEffect(() => {
     if (!isOpen) return;
     const handleClick = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (
-        popoverRef.current &&
-        !popoverRef.current.contains(target) &&
-        !buttonRef.current?.contains(target)
-      ) {
-        setIsOpen(false);
+      if (popoverRef.current && !popoverRef.current.contains(target) && !anchorRef.current?.contains(target)) {
+        onClose();
       }
     };
     const timer = setTimeout(() => {
@@ -96,44 +97,17 @@ export function ReaderControls({ settings, setSetting }: ReaderControlsProps) {
       clearTimeout(timer);
       window.removeEventListener("mousedown", handleClick);
     };
-  }, [isOpen]);
+  }, [isOpen, onClose, anchorRef]);
 
   return (
     <>
-      <button
-        ref={buttonRef}
-        type="button"
-        onClick={() => (isOpen ? setIsOpen(false) : open())}
-        aria-label="Reading settings"
-        aria-expanded={isOpen}
-        aria-haspopup="dialog"
-        title="Reading settings"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          height: 28,
-          padding: "0 8px",
-          border: "1px solid var(--color-border)",
-          backgroundColor: isOpen ? "var(--active-bg)" : "transparent",
-          color: "var(--color-text-secondary)",
-          borderRadius: 6,
-          cursor: "pointer",
-          flexShrink: 0,
-          fontSize: 13,
-          fontFamily: "var(--font-serif)",
-          lineHeight: 1,
-        }}
-      >
-        Aa
-      </button>
-
       {isMounted && anchor &&
         createPortal(
           <div
             ref={popoverRef}
             role="dialog"
             aria-label="Reading settings"
+            inert={!isOpen}
             style={{
               position: "fixed",
               top: anchor.top,
