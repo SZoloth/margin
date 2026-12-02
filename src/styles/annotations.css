@@ -219,7 +219,8 @@
   position: fixed;
   top: calc(var(--titlebar-height) + 12px);
   bottom: 24px;
-  right: 2px;
+  /* Its own lane, clear of the 10px scrollbar at the window edge (globals.css). */
+  right: 12px;
   width: 14px;
   z-index: 40;
 }
