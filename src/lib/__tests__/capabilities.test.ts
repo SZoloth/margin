@@ -34,4 +34,10 @@ describe("Tauri capabilities", () => {
       for (const path of paths) expect(path.startsWith(claudeDir), `${permission}: ${path}`).toBe(true);
     }
   });
+
+  it("let the titlebar move the window", () => {
+    // Regression: core:default leaves start_dragging off, so every drag on the titlebar was refused
+    // and the refusal swallowed. (Double-click to zoom is already in core:default.)
+    expect(granted).toContain("core:window:allow-start-dragging");
+  });
 });
