@@ -1,6 +1,6 @@
 /* The one row above the reader: traffic lights, the document's title, and the controls. */
 :root {
-  --titlebar-height: 38px;
+  --titlebar-height: 46px;
 }
 
 .titlebar {
@@ -8,7 +8,7 @@
   align-items: center;
   flex-shrink: 0;
   height: var(--titlebar-height);
-  padding: 0 8px;
+  padding: 0 12px;
   gap: 6px;
   background-color: var(--color-sidebar);
   border-bottom: 0.5px solid var(--color-border);
@@ -28,8 +28,8 @@
 
 .titlebar-side--start {
   flex: 1 1 0;
-  /* The left inset keeps clear of the macOS traffic lights. */
-  min-width: 72px;
+  /* The left inset keeps clear of the macOS traffic lights, which sit 18px in (tauri.conf.json). */
+  min-width: 88px;
 }
 
 .titlebar-side--end {

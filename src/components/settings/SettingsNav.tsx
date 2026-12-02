@@ -45,11 +45,13 @@ export function SettingsNav({ activeSection, onSelect, onClose, footer }: Settin
 
   return (
     <nav className="flex w-[200px] shrink-0 flex-col bg-[var(--color-sidebar)]">
+      {/* Settings has no titlebar, so this strip holds the traffic lights and moves the window. */}
+      <div data-tauri-drag-region data-testid="settings-drag-strip" className="h-[var(--titlebar-height)] shrink-0" />
       <button
         type="button"
         onClick={onClose}
         aria-label="Back to app"
-        className="flex items-center gap-2 px-5 pt-5 pb-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors duration-150"
+        className="flex items-center gap-2 px-5 pt-1 pb-4 text-[length:var(--text-sm)] font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors duration-150"
       >
         <span aria-hidden="true">&larr;</span>
         Settings
