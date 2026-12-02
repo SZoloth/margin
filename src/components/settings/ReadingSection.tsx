@@ -46,11 +46,11 @@ export const READER_WIDTH_OPTIONS = [
 
 export function ReadingSection({ settings, setSetting }: ReadingSectionProps) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
       {/* Preview card */}
       <SettingsCard data-testid="reading-preview">
         <p
-          className="text-[length:var(--text-sm)] leading-relaxed text-[var(--color-text-secondary)]"
+          className="text-[length:var(--text-lg)] leading-relaxed text-pretty text-[var(--color-text-primary)]"
           style={{
             fontFamily: settings.fontFamily === "sans"
               ? "var(--font-sans)"

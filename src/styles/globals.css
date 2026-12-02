@@ -82,6 +82,7 @@
   /* UI Type Scale — 6 perceptually distinct steps */
   --text-xs: 10px;
   --text-sm: 12px;
+  --text-ui: 13px; /* primary UI text: rows, labels, controls, nav */
   --text-base: 14px;
   --text-lg: 16px;
   --text-xl: 20px;
@@ -182,4 +183,20 @@ body {
 
 @keyframes barFill {
   from { width: 0%; }
+}
+
+/* The palette list keeps its own thin scrollbar. macOS's scrollbar used to sit on top of the
+   shortcut column and clip "⌘1". A styled WebKit scrollbar takes its own width instead, and
+   only while the list scrolls. */
+.cp-list::-webkit-scrollbar {
+  width: 10px;
+}
+.cp-list::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: var(--color-text-tertiary);
+}
+.cp-list::-webkit-scrollbar-track {
+  background: transparent;
 }

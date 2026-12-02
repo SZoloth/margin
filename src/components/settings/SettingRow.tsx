@@ -8,9 +8,9 @@ interface SettingRowProps {
 
 export function SettingRow({ label, labelId, description, children }: SettingRowProps) {
   return (
-    <div className="flex items-center justify-between gap-4 py-4">
+    <div className="flex min-h-12 items-center justify-between gap-4 py-2.5">
       <div className="flex flex-col">
-        <span id={labelId} className="text-[length:var(--text-base)] font-medium text-[var(--color-text-primary)]">
+        <span id={labelId} className="text-[length:var(--text-ui)] font-medium text-[var(--color-text-primary)]">
           {label}
         </span>
         {description && (

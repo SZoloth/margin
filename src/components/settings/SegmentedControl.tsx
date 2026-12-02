@@ -106,7 +106,8 @@ export function SegmentedControl<T extends string>({
           onClick={() => onChange(option.value)}
           onKeyDown={handleKeyDown}
           className={cn(
-            "relative z-10 h-9 cursor-pointer px-4 text-[length:var(--text-base)] transition-colors duration-150",
+            // 28px to the eye, 44px to the pointer: the ::before strip extends the hit area 8px above and below.
+            "relative z-10 h-7 cursor-pointer px-3 text-[length:var(--text-ui)] transition-colors duration-150 before:absolute before:inset-x-0 before:-inset-y-2 before:content-['']",
             option.value === value
               ? "font-semibold text-[var(--color-text-primary)]"
               : "text-[var(--color-text-secondary)]",
