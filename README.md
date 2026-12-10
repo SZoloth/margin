@@ -6,7 +6,9 @@ A local-first desktop app for reading, annotating, and learning from your own wr
 [![Latest Release](https://img.shields.io/github/v/release/SZoloth/margin)](https://github.com/SZoloth/margin/releases/latest)
 ![macOS](https://img.shields.io/badge/macOS-10.15+-black)
 
-<!-- screenshot -->
+[![Margin turns your feedback into your AI's style guide](https://marginreader.app/v1/assets/og/margin.png)](https://marginreader.app)
+
+Try it at [marginreader.app](https://marginreader.app), or download the [latest release](https://github.com/SZoloth/margin/releases/latest). The release is built for Apple Silicon Macs; on an Intel Mac, build from source.
 
 ## Features
 
