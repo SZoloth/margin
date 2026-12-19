@@ -1103,7 +1103,7 @@
   border-radius: 4px;
   background: none;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--text-sm);
   line-height: 1;
   color: var(--color-text-tertiary);
   cursor: pointer;

@@ -211,7 +211,7 @@ function Option({ id, selected, onClick, onHover, title, note, detail, keys }: O
 
 const detailStyle = (mono: boolean, italic = false): React.CSSProperties => ({
   ...truncate,
-  fontSize: 11,
+  fontSize: "var(--text-sm)",
   color: "var(--color-text-secondary)",
   fontFamily: mono ? "var(--font-mono)" : "var(--font-sans)",
   fontStyle: italic ? "italic" : undefined,
@@ -699,7 +699,7 @@ export function CommandPalette({
               border: "none",
               outline: "none",
               background: "transparent",
-              fontSize: 15,
+              fontSize: "var(--text-base)",
               color: "var(--color-text-primary)",
               fontFamily: "var(--font-sans)",
             }}
