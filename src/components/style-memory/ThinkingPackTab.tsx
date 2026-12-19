@@ -82,7 +82,7 @@ export function ThinkingPackTab() {
           onClick={() => void handleSync()}
           disabled={syncing}
           className={cn(
-            "cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50",
+            "cursor-pointer rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-page)] px-3 py-1.5 text-[length:var(--text-xs)] font-medium text-[var(--color-text-primary)] transition-colors hover:bg-[var(--color-surface-subtle)] disabled:cursor-not-allowed disabled:opacity-50",
             FOCUS_RING,
           )}
         >
@@ -111,7 +111,7 @@ export function ThinkingPackTab() {
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Topic or writing task (e.g. cover letter framing Margin)"
           className={cn(
-            "min-w-[260px] flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-[length:var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]",
+            "min-w-[260px] flex-1 rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-page)] px-3 py-2 text-[length:var(--text-sm)] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]",
             FOCUS_RING,
           )}
         />
@@ -120,7 +120,7 @@ export function ThinkingPackTab() {
           value={maxTokens}
           onChange={(e) => setMaxTokens(Number(e.target.value))}
           className={cn(
-            "rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-2 text-[length:var(--text-xs)] text-[var(--color-text-primary)]",
+            "rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-page)] px-2.5 py-2 text-[length:var(--text-xs)] text-[var(--color-text-primary)]",
             FOCUS_RING,
           )}
         >
@@ -149,7 +149,7 @@ export function ThinkingPackTab() {
       )}
 
       {pack && (
-        <section className="flex flex-1 flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-surface)] p-4">
+        <section className="flex flex-1 flex-col gap-3 rounded-[var(--radius-md)] border border-[var(--color-border)] bg-[var(--color-page)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-3">
             <div className="flex flex-wrap items-center gap-2 text-[length:var(--text-xs)] text-[var(--color-text-secondary)]">
               <span className="rounded-[var(--radius-pill)] bg-[var(--color-surface-subtle)] px-2 py-0.5 font-mono text-[var(--color-text-primary)]">
