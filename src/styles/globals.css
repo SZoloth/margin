@@ -26,6 +26,11 @@
   --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, monospace;
 
   --color-page: #fffff8;
+  --color-highlight-yellow-dot: #c9b463;
+  --color-highlight-green-dot: #8bb07a;
+  --color-highlight-blue-dot: #8da8c4;
+  --color-highlight-pink-dot: #c48da8;
+  --color-highlight-orange-dot: #c4a07a;
   --color-sidebar: #F5F2EA;
   --color-text-primary: #1a1714;
   /* Selection: a soft graphite wash, so "selected" never reads as "marked"

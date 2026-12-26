@@ -2,14 +2,7 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Highlight, MarginNote } from "@/types/annotations";
 import type { Editor } from "@tiptap/core";
-
-const DOT_COLORS: Record<string, string> = {
-  yellow: "#c9b463",
-  blue: "#8da8c4",
-  green: "#8bb07a",
-  pink: "#c48da8",
-  orange: "#c4a07a",
-};
+import { highlightDotColor } from "@/lib/highlight-colors";
 
 interface MinimapRailProps {
   editor: Editor | null;
@@ -117,7 +110,7 @@ export function MinimapRail({
           className="minimap-tick"
           style={{
             top: `${t.pos * 100}%`,
-            backgroundColor: DOT_COLORS[t.color] ?? `var(--color-highlight-${t.color})`,
+            backgroundColor: highlightDotColor(t.color),
           }}
           onClick={() => {
             if (!editor) return;

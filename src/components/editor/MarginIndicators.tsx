@@ -10,6 +10,7 @@ import {
   type Room,
 } from "@/lib/sidenote-layout";
 import { cn } from "@/lib/cn";
+import { highlightDotColor } from "@/lib/highlight-colors";
 import type { MarginMode } from "@/lib/margin-mode";
 import {
   getRuleScanState,
@@ -17,14 +18,6 @@ import {
   setRuleScanLit,
   type RuleMatch,
 } from "./extensions/rule-scan";
-
-const DOT_COLORS: Record<string, string> = {
-  yellow: "#c9b463",
-  blue: "#8da8c4",
-  green: "#8bb07a",
-  pink: "#c48da8",
-  orange: "#c4a07a",
-};
 
 interface MarginIndicatorsProps {
   editor: Editor | null;
@@ -605,7 +598,7 @@ export function MarginIndicators({
                 width: 10,
                 height: 10,
                 borderRadius: "50%",
-                backgroundColor: DOT_COLORS[a.color] ?? `var(--color-highlight-${a.color})`,
+                backgroundColor: highlightDotColor(a.color),
               }}
             />
           </button>
