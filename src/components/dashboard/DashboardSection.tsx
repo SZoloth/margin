@@ -171,7 +171,7 @@ function Stat({
           </span>
         )}
       </div>
-      <span className="mt-0.5 text-[length:12px] font-medium uppercase tracking-wide text-[var(--color-text-tertiary)]">
+      <span className="mt-0.5 text-[length:var(--text-sm)] font-medium uppercase tracking-wide text-[var(--color-text-tertiary)]">
         {label}
       </span>
     </div>

@@ -90,7 +90,7 @@
   border-radius: 6px;
   background: none;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--text-ui);
   font-weight: 600;
   color: var(--color-text-primary);
   cursor: pointer;
@@ -121,7 +121,7 @@
   padding: 1px 6px;
   border-radius: 9px;
   background-color: var(--active-bg);
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--color-text-tertiary);
@@ -134,7 +134,7 @@
 }
 
 .titlebar-static-title {
-  font-size: 13px;
+  font-size: var(--text-ui);
   font-weight: 600;
   color: var(--color-text-secondary);
 }
@@ -159,19 +159,19 @@
   background-color: var(--color-page);
   box-shadow: 0 0 0 0.5px var(--color-border), var(--shadow-xl);
   font-family: var(--font-sans);
-  font-size: 13px;
+  font-size: var(--text-ui);
   color: var(--color-text-primary);
 }
 
 .titlebar-popover kbd {
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: var(--text-sm);
   color: var(--color-text-tertiary);
 }
 
 .popover-label {
   padding: 8px 9px 4px;
-  font-size: 11px;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--color-text-tertiary);
 }
@@ -237,7 +237,7 @@
   flex: 1;
   height: 24px;
   padding: 0;
-  font-size: 12px;
+  font-size: var(--text-sm);
 }
 
 .view-popover .margin-mode-option[aria-checked="true"] {

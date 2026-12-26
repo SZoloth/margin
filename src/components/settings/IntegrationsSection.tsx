@@ -152,7 +152,7 @@ export function IntegrationsSection() {
               </button>
 
               {showSnippet && (
-                <pre className="mt-2 overflow-auto rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5 text-[length:11px] leading-relaxed text-[var(--color-text-secondary)]">
+                <pre className="mt-2 overflow-auto rounded-[var(--radius-sm)] border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-2.5 text-[length:var(--text-sm)] leading-relaxed text-[var(--color-text-secondary)]">
                   {CLAUDE_CODE_SNIPPET}
                 </pre>
               )}
