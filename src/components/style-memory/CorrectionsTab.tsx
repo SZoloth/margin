@@ -208,9 +208,9 @@ function CorrectionCard({
   const isPositive = correction.polarity === "positive";
   const isCorrective = correction.polarity === "corrective";
   const polarityAccentColor = isPositive
-    ? "var(--color-positive, #2d8a4e)"
+    ? "var(--color-success)"
     : isCorrective
-      ? "var(--color-corrective, #d97706)"
+      ? "var(--color-warning)"
       : undefined;
 
   return (
@@ -256,7 +256,7 @@ function CorrectionCard({
           </div>
         )}
         {isPositive && correction.rationale && (
-          <div style={{ fontSize: "var(--text-xs)", color: "var(--color-positive, #2d8a4e)", fontStyle: "italic", marginBottom: 6 }}>
+          <div style={{ fontSize: "var(--text-xs)", color: "var(--color-success)", fontStyle: "italic", marginBottom: 6 }}>
             {correction.rationale}
           </div>
         )}
